@@ -8,10 +8,22 @@ using namespace PhalanxTray;
 
 namespace
 {
-	// How long each page of a notification is shown. The last page lingers a
-	// little so short notifications are readable.
-	constexpr int64_t NotificationPageMs = 1200;
-	constexpr int64_t NotificationLastPageMs = 3000;
+	// The update thread normally wakes once a second for the clock; while a
+	// notification is on screen it wakes often enough to step the scroll.
+	constexpr int64_t IdleTickMs = 1000;
+	constexpr int64_t NotificationTickMs = 100;
+
+	// App-driven scroll (displays that truncate long text): one character per
+	// step, with a longer hold on the first and last frame.
+	constexpr int64_t ScrollStepMs = 250;
+	constexpr int64_t ScrollHoldMs = 1500;
+
+	// The Ameise firmware scrolls long text itself. These mirror the timing in
+	// phalanx/src/DisplayIV4.h (ScrollStartDelayMs / ScrollIntervalMs /
+	// ScrollEndDelayMs) so the clock returns right after one pass.
+	constexpr int64_t FirmwareScrollStartMs = 3000;
+	constexpr int64_t FirmwareScrollStepMs = 250;
+	constexpr int64_t FirmwareScrollEndMs = 3000;
 
 	// Notifications that arrive while another content mode is active are
 	// dropped once they are this old, rather than shown late.
@@ -75,20 +87,6 @@ namespace
 
 		return Sanitize(text);
 	}
-
-	// Split into fixed-width pages, since only the Ameise firmware scrolls long
-	// text on its own.
-	std::vector<std::string> Paginate(const std::string& text, size_t width)
-	{
-		if (width == 0)
-			width = 1;
-
-		std::vector<std::string> pages;
-		for (size_t offset = 0; offset < text.size(); offset += width)
-			pages.push_back(text.substr(offset, width));
-
-		return pages;
-	}
 }
 
 ContentModeTime::ContentModeTime(serial::Serial* serialConnPtr) : 
@@ -108,15 +106,15 @@ void ContentModeTime::OnActivate()
     prevHr = now->tm_hour;
 
     // Anything that arrived while another mode was active is stale by now.
-    notificationPages.clear();
-    notificationPageIndex = 0;
+    notificationFrames.clear();
+    notificationFrameIndex = 0;
     NotificationWatcher::GetInstance().Clear();
 }
 
 void ContentModeTime::OnDeactivate()
 {
-    notificationPages.clear();
-    notificationPageIndex = 0;
+    notificationFrames.clear();
+    notificationFrameIndex = 0;
 }
 
 void ContentModeTime::OnTick()
@@ -165,6 +163,44 @@ void ContentModeTime::OnTick()
 
     // A notification, if one is waiting, takes over the display for one pass.
     UpdateNotificationOverlay();
+
+    updateFrequency = notificationFrames.empty() ? IdleTickMs : NotificationTickMs;
+}
+
+void ContentModeTime::BuildNotificationFrames(const std::string& text, EModel model)
+{
+    notificationFrames.clear();
+    notificationFrameIndex = 0;
+
+    if (text.empty())
+        return;
+
+    const size_t width = static_cast<size_t>(TubeCount(model));
+
+    if (ModelScrollsText(model))
+    {
+        // Hand the firmware the whole text and wait out one scroll pass.
+        const size_t steps = text.size() > width ? text.size() - width : 0;
+        const int64_t duration = FirmwareScrollStartMs + static_cast<int64_t>(steps) * FirmwareScrollStepMs + FirmwareScrollEndMs;
+        notificationFrames.push_back({ text, duration });
+        return;
+    }
+
+    if (text.size() <= width)
+    {
+        notificationFrames.push_back({ text, ScrollHoldMs });
+        return;
+    }
+
+    // Step a window of the display's width across the text, one character at a
+    // time.
+    for (size_t offset = 0; offset + width <= text.size(); offset++)
+    {
+        const bool first = (offset == 0);
+        const bool last = (offset + width == text.size());
+        const int64_t duration = (first || last) ? ScrollHoldMs : ScrollStepMs;
+        notificationFrames.push_back({ text.substr(offset, width), duration });
+    }
 }
 
 void ContentModeTime::UpdateNotificationOverlay()
@@ -173,14 +209,14 @@ void ContentModeTime::UpdateNotificationOverlay()
 
     if (!sav->notificationSettings.showNotifications)
     {
-        notificationPages.clear();
-        notificationPageIndex = 0;
+        notificationFrames.clear();
+        notificationFrameIndex = 0;
         return;
     }
 
     const int64_t now = GetSystemTimeMillis();
 
-    if (notificationPages.empty())
+    if (notificationFrames.empty())
     {
         NotificationWatcher::Notification notification;
         if (!NotificationWatcher::GetInstance().TryConsume(notification))
@@ -189,32 +225,23 @@ void ContentModeTime::UpdateNotificationOverlay()
         if (now - notification.receivedAt > NotificationStaleMs)
             return;
 
-        const std::string text = ComposeNotificationText(notification, sav->notificationSettings.content);
-        if (text.empty())
+        BuildNotificationFrames(ComposeNotificationText(notification, sav->notificationSettings.content), sav->model);
+        if (notificationFrames.empty())
             return;
 
-        notificationPages = Paginate(text, static_cast<size_t>(TubeCount(sav->model)));
-        notificationPageIndex = 0;
-        notificationPageShownAt = now;
+        notificationFrameShownAt = now;
     }
-    else
+    else if (now - notificationFrameShownAt >= notificationFrames[notificationFrameIndex].durationMs)
     {
-        const bool lastPage = (notificationPageIndex + 1) >= notificationPages.size();
-        const int64_t pageDuration = lastPage ? NotificationLastPageMs : NotificationPageMs;
+        notificationFrameShownAt = now;
 
-        if (now - notificationPageShownAt >= pageDuration)
+        if (++notificationFrameIndex >= notificationFrames.size())
         {
-            notificationPageIndex++;
-            notificationPageShownAt = now;
-
-            if (notificationPageIndex >= notificationPages.size())
-            {
-                notificationPages.clear();
-                notificationPageIndex = 0;
-                return;     // the clock text is already in currentDisplayText
-            }
+            notificationFrames.clear();
+            notificationFrameIndex = 0;
+            return;     // the clock text is already in currentDisplayText
         }
     }
 
-    currentDisplayText = notificationPages[notificationPageIndex];
+    currentDisplayText = notificationFrames[notificationFrameIndex].text;
 }

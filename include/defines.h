@@ -102,6 +102,13 @@ namespace PhalanxTray
 		}
 		return 6;
 	}
+
+	// Only the Ameise (IV-4) firmware scrolls text longer than the display; the
+	// others truncate to their tube count.
+	inline bool ModelScrollsText(EModel model)
+	{
+		return model == EModel::Ameise;
+	}
 };
 
 #endif // DEFINES_H

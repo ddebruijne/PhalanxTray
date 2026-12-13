@@ -57,8 +57,9 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 
 On Linux the clock shows a desktop notification once, then returns to the time.
 It watches `org.freedesktop.Notifications.Notify` on the session bus, so it needs
-libdbus at build time (detected automatically). Notifications longer than the
-display are paged across the tubes, one pass.
+libdbus at build time (detected automatically). Text longer than the display
+scrolls once: the Ameise firmware scrolls it itself, and the app steps the
+display for the models that truncate.
 
 Both settings live under **Settings** in the tray menu:
 

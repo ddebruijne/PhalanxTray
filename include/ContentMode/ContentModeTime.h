@@ -28,12 +28,21 @@ namespace PhalanxTray
         size_t currentOffset;
         uint8_t prevHr;
 
-        // A notification is paged across the tubes once, then the clock resumes.
-        std::vector<std::string> notificationPages;
-        size_t notificationPageIndex = 0;
-        int64_t notificationPageShownAt = 0;
+        // A notification is shown once, then the clock resumes. The Ameise
+        // firmware scrolls the text itself; the other displays truncate, so the
+        // window is stepped across the text one character at a time.
+        struct ScrollFrame
+        {
+            std::string text;
+            int64_t durationMs = 0;
+        };
+
+        std::vector<ScrollFrame> notificationFrames;
+        size_t notificationFrameIndex = 0;
+        int64_t notificationFrameShownAt = 0;
 
         void UpdateNotificationOverlay();
+        void BuildNotificationFrames(const std::string& text, EModel model);
 
     public:
         ContentModeTime(serial::Serial* serialConnPtr);

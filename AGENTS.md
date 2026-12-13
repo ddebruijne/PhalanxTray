@@ -72,10 +72,12 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `KEEPALIVE` every 10 seconds or it is torn down.
 - `onTick()` runs on a worker thread at the current content mode's
   `updateFrequency` and writes changed display text to the serial port.
-- `ContentModeTime` overlays a pending desktop notification, paged across the
+- `ContentModeTime` overlays a pending desktop notification, scrolled across the
   tubes once, then resumes the clock. `NotificationWatcher` collects the
   notifications; `SaveData::notificationSettings` controls whether and what it
-  shows.
+  shows. The Ameise firmware scrolls long text itself (the app sends the whole
+  string); the other models truncate, so the app steps a window across the text
+  one character at a time.
 
 ## Threading
 

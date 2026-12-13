@@ -1,5 +1,5 @@
 #include "ContentMode/ContentModeTime.h"
-#include "fmt/core.h"
+#include "fmt/format.h"
 #include "savedata.h"
 #include "loguru.hpp"
 

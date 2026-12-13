@@ -216,10 +216,12 @@ void attemptConnect()
 	}
 	catch (serial::SerialException e) 
 	{
+		LOG_F(ERROR, "%s", e.what());
 		status.text = "SerialException";
 	}
 	catch (serial::IOException e)
 	{
+		LOG_F(ERROR, "%s", e.what());
 		status.text = "IOException";
 	}
 

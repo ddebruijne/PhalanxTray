@@ -14,6 +14,8 @@ finish-args:
   - --device=all
   # UDP content-mode packets on localhost
   - --share=network
+  # Write the "start on login" entry into the host's ~/.config/autostart
+  - --filesystem=xdg-config/autostart:create
 
 cleanup:
   - /lib/pkgconfig

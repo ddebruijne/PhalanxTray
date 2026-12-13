@@ -119,6 +119,12 @@ installs it; see `packaging/flatpak/README.md`.
   pkg-config name.
 - The build sandbox is offline, so the manifest sets `ASIO_USE_CPM=OFF` and
   `FETCHCONTENT_SOURCE_DIR_ASIO` to a bundled asio source.
+- "Start on login" (`Platform::IsAutostartEnabled`/`SetAutostart`) writes
+  `$HOME/.config/autostart/<app-id>.desktop` on Linux (a Run key on Windows, a
+  LaunchAgent on macOS). It uses `$HOME/.config` rather than `$XDG_CONFIG_HOME`
+  so it also works under Flatpak, where the host autostart directory is exposed
+  via `--filesystem=xdg-config/autostart:create` and the Exec line becomes
+  `flatpak run <app-id>`.
 
 ## Pinned dependency versions
 

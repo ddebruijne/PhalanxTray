@@ -421,6 +421,12 @@ void buildSettingsMenu()
 			SaveHandler::GetInstance().SaveCurrentData();
 			trayMaker.Update();
 		}},
+		new TrayMenu { "Start on login", true, Platform::IsAutostartEnabled(), true, [](TrayMenu* tm){
+			Platform::SetAutostart(!Platform::IsAutostartEnabled());
+
+			tm->isChecked = Platform::IsAutostartEnabled();
+			trayMaker.Update();
+		}},
 	}};
 }
 

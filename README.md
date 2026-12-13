@@ -5,6 +5,7 @@ Features:
 - Works on Windows, Mac and Linux with feature parity
 - Saves settings to binary data format. Model selection and basic settings
 - Content modes: user can switch between apps that can display data on the serial device
+- Start on login (toggle in the Settings menu)
 
 See it in action here:
 

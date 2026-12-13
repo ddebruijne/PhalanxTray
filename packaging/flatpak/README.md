@@ -29,6 +29,8 @@ The manifest grants:
 - `--device=all` for the serial port (`/dev/ttyUSB*`, `/dev/ttyACM*`).
 - `--share=network` so content modes can send UDP packets to `127.0.0.1:11001`.
 - `--talk-name=org.kde.StatusNotifierWatcher` for the tray icon.
+- `--filesystem=xdg-config/autostart:create` so the "Start on login" toggle can
+  write the autostart entry into the host's `~/.config/autostart`.
 
 Settings and logs live under
 `~/.var/app/io.github.ddebruijne.PhalanxTray/config/PhalanxTray/`.

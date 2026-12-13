@@ -1,5 +1,6 @@
 #include "ContentMode/ContentModeTime.h"
 #include "NotificationWatcher.h"
+#include "Transliterate.h"
 #include "fmt/format.h"
 #include "savedata.h"
 #include "loguru.hpp"
@@ -60,6 +61,21 @@ namespace
 		return result;
 	}
 
+	// GNotification reports a reverse-DNS app id ("com.plexamp.Plexamp"); show
+	// just the last component. Plain display names ("Signal") are left alone.
+	std::string ShortAppName(const std::string& app)
+	{
+		if (app.find(' ') != std::string::npos)
+			return app;
+
+		const size_t firstDot = app.find('.');
+		const size_t lastDot = app.rfind('.');
+		if (firstDot == std::string::npos || firstDot == lastDot)
+			return app;		// no dot, or a single one: not an app id
+
+		return app.substr(lastDot + 1);
+	}
+
 	std::string ComposeNotificationText(const NotificationWatcher::Notification& notification, ENotificationContent content)
 	{
 		std::string text;
@@ -71,11 +87,14 @@ namespace
 				break;
 
 			case ENotificationContent::AppAndSummary:
-				if (!notification.app.empty() && !notification.summary.empty())
-					text = notification.app + " - " + notification.summary;
+			{
+				const std::string app = ShortAppName(notification.app);
+				if (!app.empty() && !notification.summary.empty())
+					text = app + " - " + notification.summary;
 				else
-					text = !notification.summary.empty() ? notification.summary : notification.app + " - " + notification.body;
+					text = !notification.summary.empty() ? notification.summary : app + " - " + notification.body;
 				break;
+			}
 
 			case ENotificationContent::SummaryAndBody:
 			default:
@@ -85,7 +104,8 @@ namespace
 				break;
 		}
 
-		return Sanitize(text);
+		// The display is ASCII only, so romanize/fold what it cannot show.
+		return Sanitize(ToDisplayAscii(text));
 	}
 }
 

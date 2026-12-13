@@ -19,6 +19,7 @@ set(PHALANXTRAY_EXE_FILES
 	source/ContentMode/ContentModeFFXIV.cpp
 	source/ContentMode/ContentModeTime.cpp
 	source/NotificationWatcher.cpp
+	source/Transliterate.cpp
 	source/savedata.cpp
 	source/main.cpp
 	lib/loguru/loguru.cpp

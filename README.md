@@ -63,6 +63,12 @@ libdbus at build time (detected automatically). Text longer than the display
 scrolls once: the Ameise firmware scrolls it itself, and the app steps the
 display for the models that truncate.
 
+The display is ASCII only, so notification text is folded before it is shown:
+Japanese kana become romaji (`あぶく` -> `abuku`), fullwidth forms and accented
+Latin are reduced to their base characters, and anything the display cannot show
+(kanji, other scripts, emoji) is dropped. A reverse-DNS app id from GNotification
+(`com.plexamp.Plexamp`) is shortened to its last part (`Plexamp`).
+
 Both settings live under **Settings** in the tray menu:
 
 - **Show notifications** turns the feature on and off.

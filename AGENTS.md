@@ -57,6 +57,11 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `org.gtk.Notifications`. Watching only `org.freedesktop.Notifications` misses
   those (e.g. Plexamp). It compiles to a no-op elsewhere, or when libdbus is not
   found at build time.
+- `source/Transliterate.cpp`: reduces text to the ASCII the display can render.
+  Japanese kana become romaji, fullwidth forms and accented Latin are folded, and
+  anything else (kanji, other scripts) is dropped. It is applied to notification
+  text before it is composed into scroll frames. A reverse-DNS app id from
+  GNotification is shortened to its last component.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,

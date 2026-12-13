@@ -1,6 +1,6 @@
 [submodule "lib/tray"]
 	path = lib/tray
-	url = https://github.com/danskidb/Tray.git
+	url = https://github.com/ddebruijne/Tray.git
 	branch = master
 [submodule "lib/fmt"]
 	path = lib/fmt

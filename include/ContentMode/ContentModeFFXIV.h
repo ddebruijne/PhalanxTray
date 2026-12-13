@@ -9,10 +9,10 @@ namespace PhalanxTray
     {
     public:
         ContentModeFFXIV(serial::Serial* serialConnPtr);
-        void OnActivate();
-        void OnDeactivate();
-        void OnTick();
-        virtual void OnDataReceived(std::vector<std::string>& data);
+        void OnActivate() override;
+        void OnDeactivate() override;
+        void OnTick() override;
+        void OnDataReceived(const std::vector<std::string>& data) override;
     };
 }
 

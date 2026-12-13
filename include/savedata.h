@@ -2,9 +2,9 @@
 #define SAVEDATA_H
 
 #include "defines.h"
-#include <filesystem>
+#include <cstdint>
 
-namespace PhalanxTray 
+namespace PhalanxTray
 {
 	struct SaveData_TimeSettings
 	{
@@ -12,17 +12,20 @@ namespace PhalanxTray
 		bool showDate = true;
 	};
 
-	struct SaveData 
+	// Bump when SaveData changes layout; incompatible files fall back to defaults.
+	inline constexpr uint32_t SaveDataVersion = 1;
+
+	struct SaveData
 	{
-		char serialport[100];
-		EModel model;
+		uint32_t version = SaveDataVersion;
+		char serialport[100] = {};
+		EModel model = EModel::Phalanx;
 		SaveData_TimeSettings timeSettings;
 	};
 
 	class SaveHandler
 	{
 	private:
-		std::filesystem::path saveFilePath = std::filesystem::current_path() /= saveFileName;;
 		SaveData currentSaveData;
 
 	public:
@@ -35,11 +38,11 @@ namespace PhalanxTray
 		{
 			static SaveHandler inst;
 			return inst;
-		}        
+		}
 	private:
-		SaveHandler() {}
+		SaveHandler() = default;
 		SaveHandler(SaveHandler const&) = delete;
-    	void operator=(SaveHandler const&) = delete;
+		void operator=(SaveHandler const&) = delete;
 	};
 };
 

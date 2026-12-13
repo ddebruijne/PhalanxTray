@@ -1,25 +1,23 @@
 #ifndef DEFINES_H
 #define DEFINES_H
 
-#include <vector>
 #include <array>
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
-#include <chrono>
+#include <vector>
 
 namespace PhalanxTray
 {
-	static char saveFileName[] = "config.sav";
-	static int contentModeTimeout = 10000; // 10s in ms
-
-	enum EModel : uint8_t
+	enum class EModel : uint8_t
 	{
 		Phalanx,	// 6 tubes, 8 segments
 		Ameise,		// 8 tubes, 20 segments
 		Noctiluca	// 4 tubes, 7 segments
 	};
 
-	enum ECommand : uint8_t
+	enum class ECommand : uint8_t
 	{
 		Hello,
 		Keepalive,
@@ -27,30 +25,30 @@ namespace PhalanxTray
 		Goodbye
 	};
 
-	enum EContentModeId : uint8_t
+	enum class EContentModeId : uint8_t
 	{
 		Unknown,
 		Time,
 		FinalFantasyXIV,
 	};
 
-	static std::unordered_map<std::string, ECommand> commandMap =
+	inline const std::unordered_map<std::string, ECommand> commandMap =
 	{
-		{ std::string("HELLO"), ECommand::Hello },
-		{ std::string("KEEPALIVE"), ECommand::Keepalive },
-		{ std::string("SENDDATA"), ECommand::SendData },
-		{ std::string("GOODBYE"), ECommand::Goodbye },
+		{ "HELLO", ECommand::Hello },
+		{ "KEEPALIVE", ECommand::Keepalive },
+		{ "SENDDATA", ECommand::SendData },
+		{ "GOODBYE", ECommand::Goodbye },
 	};
 
-	static std::unordered_map<std::string, EContentModeId> contentModeMap =
+	inline const std::unordered_map<std::string, EContentModeId> contentModeMap =
 	{
-		{ std::string("Base"), EContentModeId::Unknown },
-		{ std::string("Unknown"), EContentModeId::Unknown },
-		{ std::string("Time"), EContentModeId::Time },
-		{ std::string("FinalFantasyXIV"), EContentModeId::FinalFantasyXIV }
+		{ "Base", EContentModeId::Unknown },
+		{ "Unknown", EContentModeId::Unknown },
+		{ "Time", EContentModeId::Time },
+		{ "FinalFantasyXIV", EContentModeId::FinalFantasyXIV }
 	};
 
-	static std::array<std::string, 12> monthMap = 
+	inline const std::array<std::string, 12> monthMap =
 	{
 		std::string("JAN"),
 		std::string("FEB"),
@@ -66,40 +64,30 @@ namespace PhalanxTray
 		std::string("DEC")
 	};
 
-	static int GetAmountTubes(EModel model)
+	inline std::vector<std::string> SplitString(const std::string& x, char delimiter = '|')
 	{
-		switch (model)
-		{
-			case EModel::Phalanx: return 6;
-			case EModel::Ameise: return 8;
-			case EModel::Noctiluca: return 4;
-			default: return 0;
-		}
-	}
-
-	static std::vector<std::string> SplitString(std::string x, char delimiter = '|')
-	{
-		x += delimiter; //includes a delimiter at the end so last word is also read
 		std::vector<std::string> splitted;
-		std::string temp = "";
-		for (int i = 0; i < x.length(); i++)
+		std::string current;
+		for (char c : x)
 		{
-			if (x[i] == delimiter)
+			if (c == delimiter)
 			{
-				splitted.push_back(temp); //store words in "splitted" vector
-				temp = "";
-				i++;
+				splitted.push_back(current);
+				current.clear();
 			}
-			temp += x[i];
+			else
+			{
+				current += c;
+			}
 		}
+		splitted.push_back(current);
 		return splitted;
 	}
 
-	static long GetSystemTimeMillis()
+	inline int64_t GetSystemTimeMillis()
 	{
-		std::chrono::time_point<std::chrono::system_clock> now = std::chrono::system_clock::now();
-		auto duration = now.time_since_epoch();
-		return (long)std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+		using namespace std::chrono;
+		return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 	}
 };
 

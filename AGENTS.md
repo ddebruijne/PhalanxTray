@@ -70,6 +70,22 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
 - `onTick()` runs on a worker thread at the current content mode's
   `updateFrequency` and writes changed display text to the serial port.
 
+## Threading
+
+Two threads run: the main thread (tray event loop) and the update thread
+(`onTick`).
+
+- The tray is only ever touched on the main thread. The update thread raises
+  `g_trayDirty`; the main loop rebuilds the content-mode menu and calls
+  `trayMaker.Update()`. Never call GTK/tray functions from `onTick`.
+- `contentModes` and `currentContentMode` are shared, so they are guarded by
+  `g_stateMutex`. Do not call `buildContentModeMenu()` (which also locks) while
+  holding that mutex.
+- A menu switch is handed to the update thread through `g_pendingSwitch`
+  (an `atomic` exchange, so a request is never lost).
+- `attemptConnect`/`attemptDisconnect` run on the main thread and join the
+  worker before closing the port.
+
 ## Gotchas
 
 - fmt 9 and newer moved `fmt::format` from `fmt/core.h` to `fmt/format.h`.

@@ -28,9 +28,9 @@ namespace PhalanxTray
 
     public:
         ContentModeTime(serial::Serial* serialConnPtr);
-        void OnActivate();
-        void OnDeactivate();
-        void OnTick();
+        void OnActivate() override;
+        void OnDeactivate() override;
+        void OnTick() override;
     };
 }
 

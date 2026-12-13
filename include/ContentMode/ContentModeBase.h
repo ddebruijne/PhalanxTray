@@ -16,8 +16,8 @@ namespace PhalanxTray
         const std::string contentModeName;
         const bool usesKeepalive;
 
-        long updateFrequency; // in ms
-        long lastKeepaliveTimestamp;
+        int updateFrequency; // in ms
+        int64_t lastKeepaliveTimestamp;
         std::string currentDisplayText;
 
     protected:
@@ -27,7 +27,7 @@ namespace PhalanxTray
         virtual void OnActivate() = 0;
         virtual void OnDeactivate() = 0;
         virtual void OnTick() = 0;
-        virtual void OnDataReceived(std::vector<std::string>& data) {};
+        virtual void OnDataReceived(const std::vector<std::string>& /*data*/) {};
     };
 }
 

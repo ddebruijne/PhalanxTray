@@ -68,3 +68,11 @@ target_link_libraries(PhalanxTray PUBLIC fmt)
 target_link_libraries(PhalanxTray PUBLIC asio::asio)
 
 target_include_directories(PhalanxTray PUBLIC lib/loguru)
+
+if(MSVC)
+	target_compile_options(PhalanxTray PRIVATE /W4)
+else()
+	# TrayMenu/TrayIcon have default member initializers, so partial aggregate
+	# initialization is intended; -Wextra's field-initializer warning is noise.
+	target_compile_options(PhalanxTray PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+endif()

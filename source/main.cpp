@@ -2,8 +2,19 @@
 #include "serial/serial.h"
 #include "asio.hpp"
 #include "loguru.hpp"
-#include <iostream>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <string>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 #include "savedata.h"
 #include "platform.h"
@@ -24,23 +35,30 @@ serial::Serial serialConn;
 serial::Timeout timeout(std::numeric_limits<uint32_t>::max(), 1000, 0, 1000, 0);
 std::string lastKnownDisplayText = "";
 
-std::thread* tickThread = nullptr;
+std::thread tickThread;
 std::atomic<bool> ticking = false;
 
-struct ContentSwitchInformation { EContentModeId newContentMode = EContentModeId::Time; bool wantsSwitch = false; };
-std::atomic<ContentSwitchInformation> contentSwitchInformation;
+// The tray menu and the content-mode registry are shared between the update
+// thread and the GTK/tray thread, so guard the registry with a mutex. The tray
+// itself is only ever touched on the main thread: the update thread raises
+// g_trayDirty and the main loop rebuilds the menu.
+std::mutex g_stateMutex;
+std::atomic<bool> g_trayDirty = false;
+std::atomic<EContentModeId> g_pendingSwitch = EContentModeId::Unknown;
+
 std::shared_ptr<ContentModeBase> currentContentMode = nullptr;
 std::unordered_map<EContentModeId, std::shared_ptr<ContentModeBase>> contentModes;
 
 asio::io_context io_context;
 asio::ip::udp::endpoint udpReceiver(asio::ip::address_v4::any(), 11001);
-asio::ip::udp::endpoint udpSender(asio::ip::address_v4::loopback(), 11001);
-asio::ip::udp::socket udpSocket(io_context, udpReceiver);
+std::unique_ptr<asio::ip::udp::socket> udpSocket;
 
-void buildContentModeMenu();	// TODO restructure main so we dont have to do forward declarations.
+void buildContentModeMenu();
 
 void createContentMode(EContentModeId contentModeId)
 {
+	std::lock_guard<std::mutex> lock(g_stateMutex);
+
 	// check if content mode already exists & block
 	if (contentModes.find(contentModeId) != contentModes.end())
 		return;
@@ -55,8 +73,8 @@ void createContentMode(EContentModeId contentModeId)
 			newContentMode = std::make_shared<ContentModeFFXIV>(&serialConn);
 			break;
 		default:
-			LOG_F(ERROR, "Could not create content mode");
-			break;
+			LOG_F(ERROR, "Could not create content mode %d", static_cast<int>(contentModeId));
+			return;		// never insert a null content mode
 	}
 
 	if (currentContentMode != nullptr && serialConn.isOpen())
@@ -68,115 +86,163 @@ void createContentMode(EContentModeId contentModeId)
 	if (serialConn.isOpen())
 		currentContentMode->OnActivate();
 
-	buildContentModeMenu();
-	trayMaker.Update();
+	g_trayDirty = true;
 }
 
 void killContentMode(EContentModeId contentModeId)
 {
-	// Destroy content mode.
-	if (currentContentMode->contentModeId == contentModeId) 
+	// The built-in clock is the fallback content mode and is never torn down.
+	if (contentModeId == EContentModeId::Time)
+		return;
+
+	std::lock_guard<std::mutex> lock(g_stateMutex);
+
+	auto it = contentModes.find(contentModeId);
+	if (it == contentModes.end())
+		return;
+
+	if (currentContentMode == it->second)
 	{
 		if (serialConn.isOpen())
 			currentContentMode->OnDeactivate();
-		
-		currentContentMode = contentModes[EContentModeId::Time];
 
-		if (serialConn.isOpen())
+		auto timeIt = contentModes.find(EContentModeId::Time);
+		currentContentMode = (timeIt != contentModes.end()) ? timeIt->second : nullptr;
+
+		if (currentContentMode != nullptr && serialConn.isOpen())
 			currentContentMode->OnActivate();
 	}
 
-	contentModes.erase(contentModeId);
-	buildContentModeMenu();
-	trayMaker.Update();
+	contentModes.erase(it);
+	g_trayDirty = true;
+}
+
+void switchContentMode(EContentModeId contentModeId)
+{
+	std::lock_guard<std::mutex> lock(g_stateMutex);
+
+	auto it = contentModes.find(contentModeId);
+	if (it == contentModes.end() || it->second == currentContentMode)
+		return;
+
+	if (currentContentMode != nullptr && serialConn.isOpen())
+		currentContentMode->OnDeactivate();
+
+	currentContentMode = it->second;
+
+	if (serialConn.isOpen())
+		currentContentMode->OnActivate();
+
+	g_trayDirty = true;
+}
+
+void updateKeepalive(EContentModeId contentModeId, int64_t now)
+{
+	bool found = false;
+	{
+		std::lock_guard<std::mutex> lock(g_stateMutex);
+		auto it = contentModes.find(contentModeId);
+		if (it != contentModes.end())
+		{
+			it->second->lastKeepaliveTimestamp = now;
+			found = true;
+		}
+	}
+
+	if (!found)
+		createContentMode(contentModeId);	// TODO don't bring to foreground.
+}
+
+void deliverData(EContentModeId contentModeId, const std::vector<std::string>& data)
+{
+	std::lock_guard<std::mutex> lock(g_stateMutex);
+	auto it = contentModes.find(contentModeId);
+	if (it != contentModes.end() && it->second != nullptr)
+		it->second->OnDataReceived(data);
+}
+
+void handlePacket(const std::string& packet, int64_t now)
+{
+	std::vector<std::string> commandArray = SplitString(packet);
+	if (commandArray.empty())
+		return;
+
+	auto commandIt = commandMap.find(commandArray[0]);
+	if (commandIt == commandMap.end())
+	{
+		LOG_F(WARNING, "Unable to determine command");
+		return;
+	}
+	ECommand command = commandIt->second;
+	commandArray.erase(commandArray.begin());
+
+	if (commandArray.empty())
+	{
+		LOG_F(WARNING, "Malformed packet: missing content mode id");
+		return;
+	}
+
+	auto contentModeIt = contentModeMap.find(commandArray[0]);
+	if (contentModeIt == contentModeMap.end())
+	{
+		LOG_F(WARNING, "Unknown content mode id '%s'", commandArray[0].c_str());
+		return;
+	}
+	EContentModeId contentModeId = contentModeIt->second;
+	commandArray.erase(commandArray.begin());
+
+	switch (command)
+	{
+		case ECommand::Hello:
+			createContentMode(contentModeId);
+			break;
+		case ECommand::Keepalive:
+			updateKeepalive(contentModeId, now);
+			break;
+		case ECommand::SendData:
+			deliverData(contentModeId, commandArray);
+			break;
+		case ECommand::Goodbye:
+			killContentMode(contentModeId);
+			break;
+	}
 }
 
 void onTick()
 {
-	long systemTimeMillis = GetSystemTimeMillis();
+	const int64_t systemTimeMillis = GetSystemTimeMillis();
 
-	ContentSwitchInformation switchInfo = contentSwitchInformation.load();
-	if (switchInfo.wantsSwitch)
-	{
-		if (contentModes.find(switchInfo.newContentMode) != contentModes.end())
-		{
-			if (currentContentMode != nullptr && serialConn.isOpen())
-				currentContentMode->OnDeactivate();
-
-			currentContentMode = contentModes[switchInfo.newContentMode];
-
-			if (serialConn.isOpen())
-				currentContentMode->OnActivate();
-
-			buildContentModeMenu();
-			trayMaker.Update();
-		}
-
-		switchInfo.wantsSwitch = false;
-		contentSwitchInformation = switchInfo;
-	}
+	// Apply a content-mode switch requested from the tray menu.
+	const EContentModeId requestedSwitch = g_pendingSwitch.exchange(EContentModeId::Unknown);
+	if (requestedSwitch != EContentModeId::Unknown)
+		switchContentMode(requestedSwitch);
 
 	// Handle incoming commands
-	while (udpSocket.available())
+	if (udpSocket != nullptr)
 	{
-		//TODO handle for invalid data packets.
-		char buffer[65536];
-		asio::ip::udp::endpoint sender;
-		std::size_t bytes_transferred = udpSocket.receive_from(asio::buffer(buffer), sender);
-		std::string result(buffer, bytes_transferred);
-
-		std::vector commandArray = SplitString(result, '|');
-		ECommand command = commandMap[commandArray[0]];
-		commandArray.erase(commandArray.begin());
-
-		EContentModeId contentModeId = contentModeMap[commandArray[0]];
-
-		switch (command)
+		static std::array<char, 65536> buffer;
+		while (udpSocket->available())
 		{
-			case ECommand::Hello:
-			{
-				createContentMode(contentModeId);
-				break;
-			}
-			case ECommand::Keepalive:
-			{
-				if (contentModes.find(contentModeId) != contentModes.end())
-					contentModes[contentModeId]->lastKeepaliveTimestamp = systemTimeMillis;
-				else
-					createContentMode(contentModeId);	//TODO don't bring to foreground.
-
-				break;
-			}
-			case ECommand::SendData:
-			{
-				commandArray.erase(commandArray.begin());
-				if (contentModes.find(contentModeId) != contentModes.end())
-					contentModes[contentModeId]->OnDataReceived(commandArray);
-
-				break;
-			}
-			case ECommand::Goodbye:
-			{
-				killContentMode(contentModeId);
-				break;
-			}
-			default:
-				LOG_F(ERROR, "unable to determine command");
-				break;
+			asio::ip::udp::endpoint sender;
+			const std::size_t bytes_transferred = udpSocket->receive_from(asio::buffer(buffer), sender);
+			handlePacket(std::string(buffer.data(), bytes_transferred), systemTimeMillis);
 		}
 	}
 
 	// Check if any keepalives expired
 	EContentModeId toRemove = EContentModeId::Unknown;
-	for (auto& pair : contentModes)
 	{
-		if(!pair.second->usesKeepalive)
-			continue;
-
-		if ((systemTimeMillis - pair.second->lastKeepaliveTimestamp) > 10000)
+		std::lock_guard<std::mutex> lock(g_stateMutex);
+		for (auto& pair : contentModes)
 		{
-			toRemove = pair.first;
-			break;
+			if(!pair.second->usesKeepalive)
+				continue;
+
+			if ((systemTimeMillis - pair.second->lastKeepaliveTimestamp) > 10000)
+			{
+				toRemove = pair.first;
+				break;
+			}
 		}
 	}
 
@@ -184,17 +250,23 @@ void onTick()
 		killContentMode(toRemove);
 
 	// Update the current content mode.
-	long updateFrequency = 2000;
-	if (currentContentMode != nullptr)
+	int updateFrequency = 2000;
+	std::shared_ptr<ContentModeBase> mode;
 	{
-		currentContentMode->OnTick();
-		if(lastKnownDisplayText != currentContentMode->currentDisplayText)
+		std::lock_guard<std::mutex> lock(g_stateMutex);
+		mode = currentContentMode;
+	}
+
+	if (mode != nullptr)
+	{
+		mode->OnTick();
+		if(lastKnownDisplayText != mode->currentDisplayText)
 		{
-			serialConn.write(currentContentMode->currentDisplayText + "\n");
-			lastKnownDisplayText = currentContentMode->currentDisplayText;
+			serialConn.write(mode->currentDisplayText + "\n");
+			lastKnownDisplayText = mode->currentDisplayText;
 		}
 
-		updateFrequency = currentContentMode->updateFrequency;
+		updateFrequency = mode->updateFrequency;
 	}
 	
 	std::this_thread::sleep_for(std::chrono::milliseconds(updateFrequency));
@@ -214,12 +286,12 @@ void attemptConnect()
 	{
 		serialConn.open();
 	}
-	catch (serial::SerialException e) 
+	catch (const serial::SerialException& e) 
 	{
 		LOG_F(ERROR, "%s", e.what());
 		status.text = "SerialException";
 	}
-	catch (serial::IOException e)
+	catch (const serial::IOException& e)
 	{
 		LOG_F(ERROR, "%s", e.what());
 		status.text = "IOException";
@@ -231,9 +303,17 @@ void attemptConnect()
 	status.text = "Connected to ";
 	status.text += std::string(sav->serialport);
 	serialConn.write("[MODE]serial\n");
-	currentContentMode->OnActivate();
+
+	{
+		std::lock_guard<std::mutex> lock(g_stateMutex);
+		if (currentContentMode != nullptr)
+			currentContentMode->OnActivate();
+	}
+
 	ticking = true;
-	tickThread = new std::thread([](){ 
+	if (tickThread.joinable())
+		tickThread.join();
+	tickThread = std::thread([](){ 
 		loguru::set_thread_name("Update Thread");
 		while(ticking) onTick(); 
 	});
@@ -245,9 +325,15 @@ void attemptDisconnect()
 		return;
 
 	ticking = false;
-	tickThread->join();
-	delete tickThread;
-	currentContentMode->OnDeactivate();
+	if (tickThread.joinable())
+		tickThread.join();
+
+	{
+		std::lock_guard<std::mutex> lock(g_stateMutex);
+		if (currentContentMode != nullptr)
+			currentContentMode->OnDeactivate();
+	}
+
 	serialConn.write("[MODE]normal\n");
 	serialConn.close();
 	status.text = "Disconnected";	
@@ -271,7 +357,7 @@ void buildComPortMenu()
 			attemptDisconnect();
 
 			tm->isChecked = true;
-			strcpy(sav->serialport, device.port.c_str());
+			snprintf(sav->serialport, sizeof(sav->serialport), "%s", device.port.c_str());
 			SaveHandler::GetInstance().SaveCurrentData();
 
 			attemptConnect();
@@ -345,15 +431,18 @@ void buildContentModeMenu()
 
 	contentModeMenu.subMenu.clear();
 
+	std::lock_guard<std::mutex> lock(g_stateMutex);
 	for (auto& pair : contentModes)
 	{
+		if (pair.second == nullptr)
+			continue;
+
 		EContentModeId contentModeId = pair.second->contentModeId; // redefine for copy
-		contentModeMenu.subMenu.push_back(new TrayMenu { pair.second->contentModeName, true, pair.second == currentContentMode, true, [=](TrayMenu* tm){ 
+		contentModeMenu.subMenu.push_back(new TrayMenu { pair.second->contentModeName, true, pair.second == currentContentMode, true, [=](TrayMenu*){ 
 			if(!serialConn.isOpen())
 				return;
 
-			ContentSwitchInformation toSet = { contentModeId, true };
-			contentSwitchInformation = toSet;
+			g_pendingSwitch = contentModeId;
 		} });
 	}
 }
@@ -362,6 +451,17 @@ int main(int argc, char *argv[])
 {
 	loguru::init(argc, argv);
 	loguru::add_file(Platform::GetLogPath().u8string().c_str(), loguru::Truncate, loguru::Verbosity_MAX);
+
+	// Bind the UDP socket here so a busy port is reported instead of aborting
+	// during static initialization.
+	try
+	{
+		udpSocket = std::make_unique<asio::ip::udp::socket>(io_context, udpReceiver);
+	}
+	catch (const std::exception& e)
+	{
+		LOG_F(ERROR, "Failed to bind UDP port 11001: %s", e.what());
+	}
 
 	SaveHandler::GetInstance().CreateAndLoadSave();
 	SaveData* sav = SaveHandler::GetInstance().GetCurrentSaveData();
@@ -380,7 +480,7 @@ int main(int argc, char *argv[])
 	tr.menu.push_back(&model);
 	tr.menu.push_back(&settingsMenu);
 	tr.menu.push_back(&contentModeMenu);
-	tr.menu.push_back(new TrayMenu { "Exit", true, false, false, [&](TrayMenu* tm){ 
+	tr.menu.push_back(new TrayMenu { "Exit", true, false, false, [&](TrayMenu*){ 
 		trayMaker.Exit();
 	} });
 
@@ -391,7 +491,18 @@ int main(int argc, char *argv[])
 
 		trayMaker.Update();
 
-		while(trayMaker.Loop(1));
+		// Non-blocking loop so the update thread can request a menu refresh
+		// without touching GTK off the main thread.
+		while(trayMaker.Loop(false))
+		{
+			if (g_trayDirty.exchange(false))
+			{
+				buildContentModeMenu();
+				trayMaker.Update();
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
 
 		attemptDisconnect();
 	}

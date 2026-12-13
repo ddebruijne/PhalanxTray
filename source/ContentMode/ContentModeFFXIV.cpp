@@ -1,5 +1,4 @@
 #include "ContentMode/ContentModeFFXIV.h"
-#include <iostream>
 #include "loguru.hpp"
 
 using namespace PhalanxTray;
@@ -7,7 +6,9 @@ using namespace PhalanxTray;
 ContentModeFFXIV::ContentModeFFXIV(serial::Serial* serialConnPtr) : 
     ContentModeBase(EContentModeId::FinalFantasyXIV, "Final Fantasy XIV", true, serialConnPtr)
 {
-    updateFrequency = 1;
+    // Poll the UDP queue at ~20 Hz. The old value (1 ms) woke the update thread
+    // 1000 times a second for an empty OnTick.
+    updateFrequency = 50;
 }
 
 void ContentModeFFXIV::OnActivate()
@@ -24,7 +25,8 @@ void ContentModeFFXIV::OnTick()
 {
 }
 
-void ContentModeFFXIV::OnDataReceived(std::vector<std::string>& data)
+void ContentModeFFXIV::OnDataReceived(const std::vector<std::string>& data)
 {
-    currentDisplayText = data[0];
+    if (!data.empty())
+        currentDisplayText = data[0];
 }

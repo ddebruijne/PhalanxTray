@@ -72,16 +72,16 @@ namespace
 
 			case ENotificationContent::AppAndSummary:
 				if (!notification.app.empty() && !notification.summary.empty())
-					text = notification.app + " " + notification.summary;
+					text = notification.app + " - " + notification.summary;
 				else
-					text = !notification.summary.empty() ? notification.summary : notification.app + " " + notification.body;
+					text = !notification.summary.empty() ? notification.summary : notification.app + " - " + notification.body;
 				break;
 
 			case ENotificationContent::SummaryAndBody:
 			default:
 				text = notification.summary;
 				if (!notification.body.empty())
-					text += (text.empty() ? "" : " ") + notification.body;
+					text += (text.empty() ? "" : " - ") + notification.body;
 				break;
 		}
 

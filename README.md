@@ -56,7 +56,9 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 ## Desktop notifications
 
 On Linux the clock shows a desktop notification once, then returns to the time.
-It watches `org.freedesktop.Notifications.Notify` on the session bus, so it needs
+It watches the session bus for both `org.freedesktop.Notifications.Notify`
+(libnotify apps) and `org.gtk.Notifications.AddNotification` (GNotification apps,
+plus sandboxed apps whose notification arrives through the portal), so it needs
 libdbus at build time (detected automatically). Text longer than the display
 scrolls once: the Ameise firmware scrolls it itself, and the app steps the
 display for the models that truncate.

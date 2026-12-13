@@ -49,8 +49,14 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `ContentModeTime` is the built-in clock, `ContentModeFFXIV` forwards text from
   a sender plugin.
 - `source/NotificationWatcher.cpp`: Linux-only session-bus monitor that feeds
-  desktop notifications to the clock. It compiles to a no-op elsewhere, or when
-  libdbus is not found at build time.
+  desktop notifications to the clock. It watches two interfaces:
+  `org.freedesktop.Notifications.Notify` (libnotify) and
+  `org.gtk.Notifications.AddNotification` (GNotification). The second is also how
+  a sandboxed app's notification reaches GNOME Shell: the app calls
+  `org.freedesktop.portal.Notification`, the portal backend then calls
+  `org.gtk.Notifications`. Watching only `org.freedesktop.Notifications` misses
+  those (e.g. Plexamp). It compiles to a no-op elsewhere, or when libdbus is not
+  found at build time.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,

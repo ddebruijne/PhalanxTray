@@ -2,6 +2,7 @@
 #include "defines.h"
 #include "loguru.hpp"
 
+#include <cstring>
 #include <mutex>
 #include <utility>
 
@@ -34,17 +35,35 @@ namespace PhalanxTray
 
 	namespace
 	{
-		// GNOME forwards the same Notify to more than one recipient, so identical
-		// notifications that arrive back to back are collapsed.
+		// GNOME forwards the same notification to more than one recipient (and a
+		// sandboxed app's notification goes through the portal as well), so
+		// identical notifications that arrive back to back are collapsed.
 		constexpr int64_t DedupeWindowMs = 2000;
 
+		void StoreNotification(NotificationWatcher::Impl* impl, NotificationWatcher::Notification notification)
+		{
+			if (notification.summary.empty() && notification.body.empty())
+				return;
+
+			const std::string signature = notification.app + '\x1f' + notification.summary + '\x1f' + notification.body;
+
+			std::lock_guard<std::mutex> lock(impl->mutex);
+			if (signature == impl->lastSignature && (notification.receivedAt - impl->lastSignatureAt) < DedupeWindowMs)
+				return;
+
+			impl->lastSignature = signature;
+			impl->lastSignatureAt = notification.receivedAt;
+			impl->pending = std::move(notification);
+			impl->hasPending = true;
+		}
+
+		// org.freedesktop.Notifications.Notify (libnotify), signature susssasa{sv}i.
+		// The strings we want are app_name (0), summary (3) and body (4).
 		void HandleNotify(NotificationWatcher::Impl* impl, DBusMessage* message)
 		{
 			NotificationWatcher::Notification notification;
 			notification.receivedAt = GetSystemTimeMillis();
 
-			// Notify signature: susssasa{sv}i. The strings we want are app_name
-			// (0), summary (3) and body (4).
 			DBusMessageIter args;
 			if (dbus_message_iter_init(message, &args))
 			{
@@ -68,19 +87,69 @@ namespace PhalanxTray
 				} while (dbus_message_iter_next(&args));
 			}
 
-			if (notification.summary.empty() && notification.body.empty())
+			StoreNotification(impl, std::move(notification));
+		}
+
+		// org.gtk.Notifications.AddNotification (GNotification), signature
+		// ssa{sv}: app_id, id, then a dict with "title" and "body". This is how
+		// apps using GNotification deliver notifications, and how the
+		// notification portal relays a sandboxed app's (e.g. a Flatpak Electron
+		// app like Plexamp) to GNOME Shell.
+		void HandleGNotification(NotificationWatcher::Impl* impl, DBusMessage* message)
+		{
+			NotificationWatcher::Notification notification;
+			notification.receivedAt = GetSystemTimeMillis();
+
+			DBusMessageIter args;
+			if (!dbus_message_iter_init(message, &args))
 				return;
 
-			const std::string signature = notification.app + '\x1f' + notification.summary + '\x1f' + notification.body;
+			if (dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_STRING)
+			{
+				const char* app = "";
+				dbus_message_iter_get_basic(&args, &app);
+				notification.app = app;
+			}
 
-			std::lock_guard<std::mutex> lock(impl->mutex);
-			if (signature == impl->lastSignature && (notification.receivedAt - impl->lastSignatureAt) < DedupeWindowMs)
+			if (!dbus_message_iter_next(&args))     // id, unused
 				return;
 
-			impl->lastSignature = signature;
-			impl->lastSignatureAt = notification.receivedAt;
-			impl->pending = std::move(notification);
-			impl->hasPending = true;
+			if (!dbus_message_iter_next(&args) || dbus_message_iter_get_arg_type(&args) != DBUS_TYPE_ARRAY)
+				return;
+
+			DBusMessageIter dict;
+			dbus_message_iter_recurse(&args, &dict);
+			while (dbus_message_iter_get_arg_type(&dict) == DBUS_TYPE_DICT_ENTRY)
+			{
+				DBusMessageIter entry;
+				dbus_message_iter_recurse(&dict, &entry);
+
+				const char* key = nullptr;
+				if (dbus_message_iter_get_arg_type(&entry) == DBUS_TYPE_STRING)
+					dbus_message_iter_get_basic(&entry, &key);
+
+				if (key != nullptr && dbus_message_iter_next(&entry) &&
+					dbus_message_iter_get_arg_type(&entry) == DBUS_TYPE_VARIANT)
+				{
+					DBusMessageIter variant;
+					dbus_message_iter_recurse(&entry, &variant);
+
+					if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_STRING)
+					{
+						const char* value = "";
+						dbus_message_iter_get_basic(&variant, &value);
+
+						if (std::strcmp(key, "title") == 0)
+							notification.summary = value;
+						else if (std::strcmp(key, "body") == 0)
+							notification.body = value;
+					}
+				}
+
+				dbus_message_iter_next(&dict);
+			}
+
+			StoreNotification(impl, std::move(notification));
 		}
 
 		void WatchLoop(NotificationWatcher::Impl* impl)
@@ -96,6 +165,8 @@ namespace PhalanxTray
 				{
 					if (dbus_message_is_method_call(message, "org.freedesktop.Notifications", "Notify"))
 						HandleNotify(impl, message);
+					else if (dbus_message_is_method_call(message, "org.gtk.Notifications", "AddNotification"))
+						HandleGNotification(impl, message);
 
 					dbus_message_unref(message);
 				}
@@ -123,7 +194,7 @@ namespace PhalanxTray
 		}
 		dbus_connection_set_exit_on_disconnect(conn, FALSE);
 
-		// Ask the bus to deliver Notify method calls to us. This turns the
+		// Ask the bus to deliver notification calls to us. This turns the
 		// connection into a monitor, which is why it is a private connection.
 		DBusMessage* request = dbus_message_new_method_call(
 			"org.freedesktop.DBus", "/org/freedesktop/DBus",
@@ -133,8 +204,15 @@ namespace PhalanxTray
 		DBusMessageIter rules;
 		dbus_message_iter_init_append(request, &args);
 		dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &rules);
-		const char* rule = "interface='org.freedesktop.Notifications',member='Notify'";
-		dbus_message_iter_append_basic(&rules, DBUS_TYPE_STRING, &rule);
+
+		const char* ruleList[] =
+		{
+			"interface='org.freedesktop.Notifications',member='Notify'",
+			"interface='org.gtk.Notifications',member='AddNotification'",
+		};
+		for (const char* rule : ruleList)
+			dbus_message_iter_append_basic(&rules, DBUS_TYPE_STRING, &rule);
+
 		dbus_message_iter_close_container(&args, &rules);
 		dbus_uint32_t flags = 0;
 		dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &flags);

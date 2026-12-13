@@ -34,12 +34,20 @@ On Linux the tray icon needs GTK3 and libappindicator3.
 ```
 packaging/linux/install.sh              # build, install, enable start on login
 packaging/linux/install.sh --no-autostart
+packaging/linux/install.sh --no-udev
 packaging/linux/install.sh --uninstall
 ```
 
 Requires flatpak and flatpak-builder. The manifest and permissions are in
 `packaging/flatpak/`; `packaging/flatpak/build.sh` builds and installs without
 touching the login entry.
+
+The installer also writes
+`/etc/udev/rules.d/70-phalanxtray-serial.rules`, which tags USB serial adapters
+with `uaccess` so your user can open the clock's port without root. That works
+inside the Flatpak sandbox too, where plain group membership does not (the
+device's group does not map into the sandbox). Use `--no-udev` to skip it, for
+example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time

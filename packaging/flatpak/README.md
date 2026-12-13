@@ -30,6 +30,9 @@ which is large.
 The manifest grants:
 
 - `--device=all` for the serial port (`/dev/ttyUSB*`, `/dev/ttyACM*`).
+  `--device=all` only makes the node visible; opening it still needs the host
+  permissions. `packaging/linux/install.sh` installs a `uaccess` udev rule for
+  that, since the device's group does not map into the sandbox.
 - `--share=network` so content modes can send UDP packets to `127.0.0.1:11001`.
 - `--talk-name=org.kde.StatusNotifierWatcher` for the tray icon.
 - `--socket=session-bus` so the app can watch desktop notifications. The filtered

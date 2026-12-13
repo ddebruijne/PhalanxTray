@@ -139,6 +139,14 @@ removes both). `packaging/flatpak/build.sh` just builds and installs; see
   `FETCHCONTENT_SOURCE_DIR_ASIO` to a bundled asio source.
 - The Flatpak grants `--socket=session-bus` so the notification watcher can
   monitor the session bus; the filtered proxy refuses `BecomeMonitor`.
+- `packaging/linux/install.sh` writes
+  `/etc/udev/rules.d/70-phalanxtray-serial.rules`, tagging `ttyUSB*`/`ttyACM*`
+  with `uaccess`. The serial device is owned by `root:uucp` (Arch) or
+  `root:dialout` (Debian) with mode 660, so a plain user cannot open it; the
+  `uaccess` ACL grants the seat user access, and unlike group membership it
+  still applies inside the Flatpak sandbox (the device's group does not map into
+  the sandbox's user namespace). `--no-udev` skips it and `--uninstall` removes
+  it.
 - "Start on login" (`Platform::IsAutostartEnabled`/`SetAutostart`) writes
   `$HOME/.config/autostart/<app-id>.desktop` on Linux (a Run key on Windows, a
   LaunchAgent on macOS). It uses `$HOME/.config` rather than `$XDG_CONFIG_HOME`

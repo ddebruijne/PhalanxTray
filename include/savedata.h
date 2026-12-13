@@ -12,15 +12,30 @@ namespace PhalanxTray
 		bool showDate = true;
 	};
 
-	// Bump when SaveData changes layout; incompatible files fall back to defaults.
-	inline constexpr uint32_t SaveDataVersion = 1;
+	// What to put on the clock when a desktop notification arrives.
+	enum class ENotificationContent : uint8_t
+	{
+		SummaryAndBody,
+		SummaryOnly,
+		AppAndSummary
+	};
+
+	struct SaveData_NotificationSettings
+	{
+		bool showNotifications = true;
+		ENotificationContent content = ENotificationContent::SummaryAndBody;
+	};
+
+	// Bump when SaveData changes layout; older files are migrated when possible.
+	inline constexpr uint32_t SaveDataVersion = 2;
 
 	struct SaveData
 	{
 		uint32_t version = SaveDataVersion;
 		char serialport[100] = {};
-		EModel model = EModel::Phalanx;
+		EModel model = EModel::Ameise;
 		SaveData_TimeSettings timeSettings;
+		SaveData_NotificationSettings notificationSettings;
 	};
 
 	class SaveHandler

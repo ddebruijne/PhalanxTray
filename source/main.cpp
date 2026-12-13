@@ -18,6 +18,7 @@
 
 #include "savedata.h"
 #include "platform.h"
+#include "NotificationWatcher.h"
 #include "ContentMode/ContentModeTime.h"
 #include "ContentMode/ContentModeFFXIV.h"
 
@@ -406,6 +407,37 @@ void buildSettingsMenu()
 {
 	SaveData* sav = SaveHandler::GetInstance().GetCurrentSaveData();
 
+	TrayMenu* notificationContent = new TrayMenu { "Notification content", true, false, false, nullptr };
+	notificationContent->subMenu = {
+		new TrayMenu { "Summary and body", true, sav->notificationSettings.content == ENotificationContent::SummaryAndBody, true, [=](TrayMenu* tm){
+			for (TrayMenu* t : notificationContent->subMenu)
+				t->isChecked = false;
+
+			tm->isChecked = true;
+			sav->notificationSettings.content = ENotificationContent::SummaryAndBody;
+			SaveHandler::GetInstance().SaveCurrentData();
+			trayMaker.Update();
+		}},
+		new TrayMenu { "Summary only", true, sav->notificationSettings.content == ENotificationContent::SummaryOnly, true, [=](TrayMenu* tm){
+			for (TrayMenu* t : notificationContent->subMenu)
+				t->isChecked = false;
+
+			tm->isChecked = true;
+			sav->notificationSettings.content = ENotificationContent::SummaryOnly;
+			SaveHandler::GetInstance().SaveCurrentData();
+			trayMaker.Update();
+		}},
+		new TrayMenu { "App name and summary", true, sav->notificationSettings.content == ENotificationContent::AppAndSummary, true, [=](TrayMenu* tm){
+			for (TrayMenu* t : notificationContent->subMenu)
+				t->isChecked = false;
+
+			tm->isChecked = true;
+			sav->notificationSettings.content = ENotificationContent::AppAndSummary;
+			SaveHandler::GetInstance().SaveCurrentData();
+			trayMaker.Update();
+		}},
+	};
+
 	settingsMenu = { "Settings", true, false, false, nullptr, {
 		new TrayMenu { "Show Seconds", true, sav->timeSettings.showSeconds, true, [=](TrayMenu* tm){
 			sav->timeSettings.showSeconds = !sav->timeSettings.showSeconds;
@@ -421,6 +453,14 @@ void buildSettingsMenu()
 			SaveHandler::GetInstance().SaveCurrentData();
 			trayMaker.Update();
 		}},
+		new TrayMenu { "Show notifications", true, sav->notificationSettings.showNotifications, true, [=](TrayMenu* tm){
+			sav->notificationSettings.showNotifications = !sav->notificationSettings.showNotifications;
+
+			tm->isChecked = sav->notificationSettings.showNotifications;
+			SaveHandler::GetInstance().SaveCurrentData();
+			trayMaker.Update();
+		}},
+		notificationContent,
 		new TrayMenu { "Start on login", true, Platform::IsAutostartEnabled(), true, [](TrayMenu* tm){
 			Platform::SetAutostart(!Platform::IsAutostartEnabled());
 
@@ -457,6 +497,13 @@ int main(int argc, char *argv[])
 {
 	loguru::init(argc, argv);
 	loguru::add_file(Platform::GetLogPath().u8string().c_str(), loguru::Truncate, loguru::Verbosity_MAX);
+
+	// Watch the session bus for desktop notifications (Linux only). The clock
+	// shows them if the user has them enabled.
+	if (NotificationWatcher::GetInstance().Start())
+		LOG_F(INFO, "Watching desktop notifications");
+	else
+		LOG_F(INFO, "Desktop notifications are not available");
 
 	// Bind the UDP socket here so a busy port is reported instead of aborting
 	// during static initialization.
@@ -514,6 +561,8 @@ int main(int argc, char *argv[])
 	}
 	else
 		LOG_F(ERROR, "Failed tray initialization");
+
+	NotificationWatcher::GetInstance().Stop();
 
 	return 0;
 }

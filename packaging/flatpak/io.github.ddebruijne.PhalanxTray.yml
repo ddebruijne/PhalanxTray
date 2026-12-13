@@ -10,6 +10,9 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --talk-name=org.kde.StatusNotifierWatcher
+  # Watch desktop notifications. Monitoring the session bus is refused by the
+  # filtered proxy, so the app needs the unfiltered bus for this.
+  - --socket=session-bus
   # Serial access to the display
   - --device=all
   # UDP content-mode packets on localhost

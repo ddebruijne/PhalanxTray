@@ -32,6 +32,10 @@ The manifest grants:
 - `--device=all` for the serial port (`/dev/ttyUSB*`, `/dev/ttyACM*`).
 - `--share=network` so content modes can send UDP packets to `127.0.0.1:11001`.
 - `--talk-name=org.kde.StatusNotifierWatcher` for the tray icon.
+- `--socket=session-bus` so the app can watch desktop notifications. The filtered
+  session bus refuses `BecomeMonitor`, so the app needs the unfiltered bus. This
+  is broader than the other permissions; drop it if you do not want the app to
+  see the whole session bus (notifications then only work in the native build).
 - `--filesystem=xdg-config/autostart:create` so the "Start on login" toggle can
   write the autostart entry into the host's `~/.config/autostart`.
 

@@ -18,6 +18,7 @@ set(PHALANXTRAY_EXE_FILES
 	source/ContentMode/ContentModeBase.cpp
 	source/ContentMode/ContentModeFFXIV.cpp
 	source/ContentMode/ContentModeTime.cpp
+	source/NotificationWatcher.cpp
 	source/savedata.cpp
 	source/main.cpp
 	lib/loguru/loguru.cpp
@@ -68,6 +69,23 @@ target_link_libraries(PhalanxTray PUBLIC fmt)
 target_link_libraries(PhalanxTray PUBLIC asio::asio)
 
 target_include_directories(PhalanxTray PUBLIC lib/loguru)
+
+# Desktop notifications are read from the session bus, which needs libdbus.
+# Without it the app builds, but the notification feature stays off.
+if(UNIX AND NOT APPLE)
+	find_package(PkgConfig QUIET)
+	if(PkgConfig_FOUND)
+		pkg_check_modules(DBUS QUIET dbus-1)
+	endif()
+
+	if(DBUS_FOUND)
+		target_include_directories(PhalanxTray PRIVATE ${DBUS_INCLUDE_DIRS})
+		target_link_libraries(PhalanxTray PRIVATE ${DBUS_LIBRARIES})
+		target_compile_definitions(PhalanxTray PRIVATE PHALANXTRAY_HAVE_DBUS)
+	else()
+		message(WARNING "dbus-1 not found; PhalanxTray will not show desktop notifications")
+	endif()
+endif()
 
 if(MSVC)
 	target_compile_options(PhalanxTray PRIVATE /W4)

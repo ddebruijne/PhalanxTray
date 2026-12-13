@@ -48,6 +48,9 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
 - `source/ContentMode/`: content modes. `ContentModeBase` is the interface;
   `ContentModeTime` is the built-in clock, `ContentModeFFXIV` forwards text from
   a sender plugin.
+- `source/NotificationWatcher.cpp`: Linux-only session-bus monitor that feeds
+  desktop notifications to the clock. It compiles to a no-op elsewhere, or when
+  libdbus is not found at build time.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
@@ -69,11 +72,15 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `KEEPALIVE` every 10 seconds or it is torn down.
 - `onTick()` runs on a worker thread at the current content mode's
   `updateFrequency` and writes changed display text to the serial port.
+- `ContentModeTime` overlays a pending desktop notification, paged across the
+  tubes once, then resumes the clock. `NotificationWatcher` collects the
+  notifications; `SaveData::notificationSettings` controls whether and what it
+  shows.
 
 ## Threading
 
-Two threads run: the main thread (tray event loop) and the update thread
-(`onTick`).
+Three threads run: the main thread (tray event loop), the update thread
+(`onTick`), and the notification watcher thread (Linux only).
 
 - The tray is only ever touched on the main thread. The update thread raises
   `g_trayDirty`; the main loop rebuilds the content-mode menu and calls
@@ -85,6 +92,9 @@ Two threads run: the main thread (tray event loop) and the update thread
   (an `atomic` exchange, so a request is never lost).
 - `attemptConnect`/`attemptDisconnect` run on the main thread and join the
   worker before closing the port.
+- The watcher thread fills a mutex-guarded single-slot inbox; the update thread
+  drains it with `NotificationWatcher::TryConsume()`. Keep that handoff
+  thread-safe and never touch the tray from the watcher.
 
 ## Gotchas
 
@@ -99,6 +109,12 @@ Two threads run: the main thread (tray event loop) and the update thread
   rather than bumping to wjwwood/serial or upstream Tray.
 - `asio.cmake` fetches `chriskohlhoff/asio`; the version is set by `ASIO_TAG` in
   `lib/asio/CMakeLists.txt` (overridable in the CMake cache).
+- Desktop notifications need libdbus (`dbus-1`), found with pkg-config. When it
+  is missing the app still builds; `NotificationWatcher::Start()` returns false
+  and the feature stays off.
+- `SaveData` is versioned by `SaveDataVersion`. Bumping it needs a matching
+  migration branch in `CreateAndLoadSave`, otherwise users lose their settings;
+  version 1 files are migrated so the serial port and model survive.
 
 ## Packaging (Linux)
 
@@ -121,6 +137,8 @@ removes both). `packaging/flatpak/build.sh` just builds and installs; see
   pkg-config name.
 - The build sandbox is offline, so the manifest sets `ASIO_USE_CPM=OFF` and
   `FETCHCONTENT_SOURCE_DIR_ASIO` to a bundled asio source.
+- The Flatpak grants `--socket=session-bus` so the notification watcher can
+  monitor the session bus; the filtered proxy refuses `BecomeMonitor`.
 - "Start on login" (`Platform::IsAutostartEnabled`/`SetAutostart`) writes
   `$HOME/.config/autostart/<app-id>.desktop` on Linux (a Run key on Windows, a
   LaunchAgent on macOS). It uses `$HOME/.config` rather than `$XDG_CONFIG_HOME`

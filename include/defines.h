@@ -89,6 +89,19 @@ namespace PhalanxTray
 		using namespace std::chrono;
 		return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 	}
+
+	// Tubes per model, matching the firmware's display classes: IV-6 (Phalanx)
+	// has 6, IV-4 (Ameise) 8, IV-12 (Noctiluca) 4.
+	inline int TubeCount(EModel model)
+	{
+		switch (model)
+		{
+			case EModel::Phalanx: return 6;
+			case EModel::Ameise: return 8;
+			case EModel::Noctiluca: return 4;
+		}
+		return 6;
+	}
 };
 
 #endif // DEFINES_H

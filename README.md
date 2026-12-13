@@ -5,6 +5,7 @@ Features:
 - Works on Windows, Mac and Linux with feature parity
 - Saves settings to binary data format. Model selection and basic settings
 - Content modes: user can switch between apps that can display data on the serial device
+- Shows desktop notifications on the clock (Linux), then returns to the time
 - Start on login (toggle in the Settings menu)
 
 See it in action here:
@@ -44,6 +45,22 @@ touching the login entry.
 - Time: Self-contained, default content mode displaying the current time
 - FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin
 
+## Desktop notifications
+
+On Linux the clock shows a desktop notification once, then returns to the time.
+It watches `org.freedesktop.Notifications.Notify` on the session bus, so it needs
+libdbus at build time (detected automatically). Notifications longer than the
+display are paged across the tubes, one pass.
+
+Both settings live under **Settings** in the tray menu:
+
+- **Show notifications** turns the feature on and off.
+- **Notification content** picks between summary and body, summary only, or app
+  name and summary.
+
+It only applies while the Time content mode is showing; other content modes are
+left alone.
+
 ## UDP Packets
 Packets are formatted like `COMMAND|ContentModeId|parameter|parameter`
 
@@ -82,6 +99,7 @@ Cmake is used to modularly include all dependencies.
 - [fmtlib/fmt](https://github.com/fmtlib/fmt) - formatting strings for the serial device, and logs.
 - [emilk/loguru](https://github.com/emilk/loguru) - logging
 - [danskidb/Tray](https://github.com/danskidb/Tray) - tray icon for configuration and lifetime management.
+- [dbus](https://gitlab.freedesktop.org/dbus/dbus) - watches the session bus for desktop notifications (Linux only).
 
 ## Idea list
 - if creating content mode with Keepalive packet, don't bring it to the foreground

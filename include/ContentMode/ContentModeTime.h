@@ -2,7 +2,9 @@
 #define CONTENTMODETIME_H
 
 #include "ContentModeBase.h"
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace PhalanxTray
 {
@@ -25,6 +27,13 @@ namespace PhalanxTray
 
         size_t currentOffset;
         uint8_t prevHr;
+
+        // A notification is paged across the tubes once, then the clock resumes.
+        std::vector<std::string> notificationPages;
+        size_t notificationPageIndex = 0;
+        int64_t notificationPageShownAt = 0;
+
+        void UpdateNotificationOverlay();
 
     public:
         ContentModeTime(serial::Serial* serialConnPtr);

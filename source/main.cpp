@@ -3,8 +3,10 @@
 #include "asio.hpp"
 #include "loguru.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -340,6 +342,39 @@ void attemptDisconnect()
 	status.text = "Disconnected";	
 }
 
+// On Linux the kernel exposes /dev/ttyS0..31 whether or not hardware is behind
+// them, and the serial fork reports those with a hardware id of "n/a". Hide
+// them unless one is the port already in use, so a working selection is never
+// stranded.
+static bool ShouldListPort(const serial::PortInfo& device, const char* selectedPort)
+{
+#if defined(__linux__)
+	const bool hasHardwareId = !device.hardware_id.empty() && device.hardware_id != "n/a";
+	return hasHardwareId || strcmp(selectedPort, device.port.c_str()) == 0;
+#else
+	(void)device;
+	(void)selectedPort;
+	return true;
+#endif
+}
+
+// Label like "/dev/ttyUSB0 (USB Serial)". The description is trimmed, and
+// dropped when it just repeats the port name (ttyS0 reports "ttyS0").
+static std::string FormatPortLabel(const serial::PortInfo& device)
+{
+	std::string description = device.description;
+
+	const auto notSpace = [](char c) { return !std::isspace(static_cast<unsigned char>(c)); };
+	description.erase(description.begin(), std::find_if(description.begin(), description.end(), notSpace));
+	description.erase(std::find_if(description.rbegin(), description.rend(), notSpace).base(), description.end());
+
+	const std::string name = device.port.substr(device.port.find_last_of('/') + 1);
+	if (description.empty() || description == name)
+		return device.port;
+
+	return device.port + " (" + description + ")";
+}
+
 void buildComPortMenu()
 {
 	for (TrayMenu* t : comPorts.subMenu)
@@ -351,7 +386,10 @@ void buildComPortMenu()
 	std::vector<serial::PortInfo> devices_found = serial::list_ports();
 	for (serial::PortInfo device : devices_found) 
 	{
-		comPorts.subMenu.push_back(new TrayMenu { device.port + " ("+ device.description + ")", true, strcmp(sav->serialport, device.port.c_str()) == 0, true, [=](TrayMenu* tm){ 
+		if (!ShouldListPort(device, sav->serialport))
+			continue;
+
+		comPorts.subMenu.push_back(new TrayMenu { FormatPortLabel(device), true, strcmp(sav->serialport, device.port.c_str()) == 0, true, [=](TrayMenu* tm){ 
 			for (TrayMenu* t : comPorts.subMenu)
 				t->isChecked = false;
 
@@ -366,6 +404,9 @@ void buildComPortMenu()
 			trayMaker.Update();
 		} });
 	}
+
+	if (comPorts.subMenu.empty())
+		comPorts.subMenu.push_back(new TrayMenu { "No serial ports found", false });
 }
 
 void buildModelMenu()

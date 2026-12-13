@@ -51,10 +51,10 @@ endif()
 
 target_include_directories(PhalanxTray PRIVATE include)
 
-add_subdirectory(lib/tray)
-add_subdirectory(lib/serial)
-add_subdirectory(lib/fmt)
-add_subdirectory(lib/asio)
+add_subdirectory(lib/tray EXCLUDE_FROM_ALL)
+add_subdirectory(lib/serial EXCLUDE_FROM_ALL)
+add_subdirectory(lib/fmt EXCLUDE_FROM_ALL)
+add_subdirectory(lib/asio EXCLUDE_FROM_ALL)
 
 target_include_directories(PhalanxTray PUBLIC lib/tray)
 target_link_libraries(PhalanxTray PUBLIC tray::tray)
@@ -75,4 +75,27 @@ else()
 	# TrayMenu/TrayIcon have default member initializers, so partial aggregate
 	# initialization is intended; -Wextra's field-initializer warning is noise.
 	target_compile_options(PhalanxTray PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+endif()
+
+# --- Installation ---------------------------------------------------------
+include(GNUInstallDirs)
+
+set(PHALANXTRAY_APP_ID io.github.ddebruijne.PhalanxTray)
+
+install(TARGETS PhalanxTray
+	RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+	BUNDLE DESTINATION .)
+
+if(UNIX AND NOT APPLE)
+	install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/icon-256.png
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+		RENAME ${PHALANXTRAY_APP_ID}.png)
+	install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/${PHALANXTRAY_APP_ID}.desktop
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+	install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/${PHALANXTRAY_APP_ID}.metainfo.xml
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+
+	# Absolute path to the installed icon, used when not running under Flatpak.
+	target_compile_definitions(PhalanxTray PRIVATE
+		PHALANXTRAY_ICON_PATH="${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/256x256/apps/${PHALANXTRAY_APP_ID}.png")
 endif()

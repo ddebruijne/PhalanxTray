@@ -19,3 +19,9 @@ std::filesystem::path Platform::GetLogPath()
 	result /= "Library/Logs/PhalanxTray.log";
 	return result;
 }
+
+std::string Platform::GetTrayIcon()
+{
+	// macOS looks the icon up in the bundle by resource name (without .png).
+	return "icon.png";
+}

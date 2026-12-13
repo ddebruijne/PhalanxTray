@@ -11,6 +11,9 @@ namespace PhalanxTray
 	public:
 		static std::filesystem::path GetSavePath();
 		static std::filesystem::path GetLogPath();
+		// Icon for the tray: an absolute path natively, or a theme icon name
+		// when running under Flatpak (where the host cannot read sandbox paths).
+		static std::string GetTrayIcon();
 	};
 };
 

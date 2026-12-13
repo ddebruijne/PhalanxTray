@@ -27,6 +27,16 @@ tools/run.sh            # build if needed, then run
 The build needs CMake, a C++17 compiler (clang++ or g++), and optionally Ninja.
 On Linux the tray icon needs GTK3 and libappindicator3.
 
+## Installing on Linux (Flatpak)
+A Flatpak manifest lives in `packaging/flatpak/`:
+
+```
+packaging/flatpak/build.sh
+flatpak run io.github.ddebruijne.PhalanxTray
+```
+
+See `packaging/flatpak/README.md` for prerequisites and permissions.
+
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
 - FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin

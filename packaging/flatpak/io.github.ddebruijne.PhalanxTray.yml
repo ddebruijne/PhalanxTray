@@ -1,0 +1,46 @@
+app-id: io.github.ddebruijne.PhalanxTray
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: PhalanxTray
+
+finish-args:
+  # Tray icon (StatusNotifierItem)
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Serial access to the display
+  - --device=all
+  # UDP content-mode packets on localhost
+  - --share=network
+
+cleanup:
+  - /lib/pkgconfig
+
+modules:
+  # The GNOME runtime ships GTK3 but no tray library, so bundle the maintained
+  # Ayatana appindicator stack (libdbusmenu, ayatana-ido, libayatana-indicator,
+  # intltool and libayatana-appindicator) from flathub/shared-modules.
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+
+  - name: PhalanxTray
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      # asio.cmake normally downloads asio with CPM; the build sandbox is
+      # offline, so point FetchContent at the source provided below.
+      - -DASIO_USE_CPM=OFF
+      - -DFETCHCONTENT_SOURCE_DIR_ASIO=/run/build/PhalanxTray/asio-source
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - .flatpak-builder
+      - type: git
+        url: https://github.com/chriskohlhoff/asio.git
+        tag: asio-1-34-2
+        dest: asio-source

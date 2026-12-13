@@ -3,6 +3,9 @@
 /build-*/
 /bin/
 
+# Flatpak build area
+/.flatpak-builder/
+
 # CMake in-source configure artifacts
 CMakeCache.txt
 CMakeFiles/

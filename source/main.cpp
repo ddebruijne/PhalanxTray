@@ -24,7 +24,7 @@
 using namespace Tray;
 using namespace PhalanxTray;
 
-TrayIcon tr = { "icon.png", "icon.ico", "Phalanx Tray App" };
+TrayIcon tr = { Platform::GetTrayIcon(), "icon.ico", "Phalanx Tray App" };
 TrayMenu status = { "Disconnected", false };
 TrayMenu comPorts = { "Serial Port", true, false, false, nullptr };
 TrayMenu model;

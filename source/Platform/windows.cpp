@@ -21,3 +21,9 @@ std::filesystem::path Platform::GetLogPath()
 	result /= "PhalanxTray.log";
 	return result;
 }
+
+std::string Platform::GetTrayIcon()
+{
+	// Windows uses the .ico file, so the PNG path is unused here.
+	return "icon.png";
+}

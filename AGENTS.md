@@ -100,6 +100,26 @@ Two threads run: the main thread (tray event loop) and the update thread
 - `asio.cmake` fetches `chriskohlhoff/asio`; the version is set by `ASIO_TAG` in
   `lib/asio/CMakeLists.txt` (overridable in the CMake cache).
 
+## Packaging (Linux)
+
+`packaging/flatpak/` builds a Flatpak under the app id
+`io.github.ddebruijne.PhalanxTray`. `packaging/flatpak/build.sh` builds and
+installs it; see `packaging/flatpak/README.md`.
+
+- `data/io.github.ddebruijne.PhalanxTray.desktop` and `.metainfo.xml` are the
+  desktop entry and AppStream metadata. `data/icon-256.png` is the square app
+  icon (the tray uses `data/icon.png`).
+- CMake installs the binary, icon, desktop file and metainfo under the install
+  prefix. `Platform::GetTrayIcon()` returns an absolute icon path natively, or
+  the app-id icon name under Flatpak (the host cannot read sandbox paths).
+- The manifest bundles the Ayatana appindicator stack from
+  `flathub/shared-modules`, vendored under `packaging/flatpak/shared-modules/`,
+  because the GNOME runtime has GTK3 but no tray library. The tray library
+  accepts either the `ayatana-appindicator3-0.1` or `appindicator3-0.1`
+  pkg-config name.
+- The build sandbox is offline, so the manifest sets `ASIO_USE_CPM=OFF` and
+  `FETCHCONTENT_SOURCE_DIR_ASIO` to a bundled asio source.
+
 ## Pinned dependency versions
 
 - fmt 12.2.1

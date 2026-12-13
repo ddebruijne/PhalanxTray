@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ddebruijne.PhalanxTray</id>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>PhalanxTray</name>
+  <summary>Drive Phalanx VFD and Nixie clock hardware over serial</summary>
+
+  <description>
+    <p>
+      PhalanxTray is a tray application for Phalanx-based VFD and Nixie clock
+      devices. It talks to the display over a serial port and can show the time,
+      or text forwarded from other applications over UDP.
+    </p>
+    <p>
+      Content modes are small local programs that push data to the tray: a
+      built-in clock, and a forwarder for Final Fantasy XIV via the Dalamud-Klonk
+      plugin.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.ddebruijne.PhalanxTray.desktop</launchable>
+
+  <url type="homepage">https://github.com/ddebruijne/PhalanxTray</url>
+  <url type="bugtracker">https://github.com/ddebruijne/PhalanxTray/issues</url>
+
+  <categories>
+    <category>Utility</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-13"/>
+  </releases>
+</component>

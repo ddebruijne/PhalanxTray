@@ -38,3 +38,28 @@ std::filesystem::path Platform::GetLogPath()
 {
 	return ConfigDir() / "PhalanxTray.log";
 }
+
+std::string Platform::GetTrayIcon()
+{
+	// Under Flatpak the tray host cannot read paths inside the sandbox, so the
+	// icon is exported to the theme and referenced by name. Natively we hand
+	// the host an absolute path it can read.
+	if (std::filesystem::exists("/.flatpak-info"))
+		return "io.github.ddebruijne.PhalanxTray";
+
+	std::error_code ec;
+	const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+	if (!ec)
+	{
+		const std::filesystem::path local = exe.parent_path() / "icon.png";
+		if (std::filesystem::exists(local, ec))
+			return local.string();
+	}
+
+#ifdef PHALANXTRAY_ICON_PATH
+	if (std::filesystem::exists(PHALANXTRAY_ICON_PATH))
+		return PHALANXTRAY_ICON_PATH;
+#endif
+
+	return "icon.png";
+}

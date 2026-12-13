@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PhalanxTray
+GenericName=Clock controller
+Comment=Drive Phalanx VFD and Nixie clock hardware over serial
+Exec=PhalanxTray
+Icon=io.github.ddebruijne.PhalanxTray
+Terminal=false
+Categories=Utility;
+Keywords=VFD;Nixie;clock;serial;tray;
+StartupNotify=false

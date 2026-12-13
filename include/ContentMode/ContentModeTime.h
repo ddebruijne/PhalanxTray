@@ -43,6 +43,10 @@ namespace PhalanxTray
 
         void UpdateNotificationOverlay();
         void BuildNotificationFrames(const std::string& text, EModel model);
+        // Toggle the firmware's fade transition. It is left on for the clock
+        // but turned off while a notification is shown, otherwise the app-driven
+        // scroll fades on every step and reads as paging.
+        void SetNotificationFade(bool fade);
 
     public:
         ContentModeTime(serial::Serial* serialConnPtr);

@@ -77,7 +77,10 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   notifications; `SaveData::notificationSettings` controls whether and what it
   shows. The Ameise firmware scrolls long text itself (the app sends the whole
   string); the other models truncate, so the app steps a window across the text
-  one character at a time.
+  one character at a time. The firmware's fade transition is turned off
+  (`[TRANS]none`) while a notification is on screen and restored (`[TRANS]fade`)
+  afterwards, otherwise the app-driven scroll fades on every step and reads as
+  paging.
 
 ## Threading
 

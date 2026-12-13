@@ -109,12 +109,24 @@ void ContentModeTime::OnActivate()
     notificationFrames.clear();
     notificationFrameIndex = 0;
     NotificationWatcher::GetInstance().Clear();
+
+    // Make sure the clock fades again if a notification left it off.
+    SetNotificationFade(true);
 }
 
 void ContentModeTime::OnDeactivate()
 {
+    SetNotificationFade(true);
     notificationFrames.clear();
     notificationFrameIndex = 0;
+}
+
+void ContentModeTime::SetNotificationFade(bool fade)
+{
+    if (serialConn == nullptr || !serialConn->isOpen())
+        return;
+
+    serialConn->write(fade ? "[TRANS]fade\n" : "[TRANS]none\n");
 }
 
 void ContentModeTime::OnTick()
@@ -209,6 +221,9 @@ void ContentModeTime::UpdateNotificationOverlay()
 
     if (!sav->notificationSettings.showNotifications)
     {
+        if (!notificationFrames.empty())
+            SetNotificationFade(true);
+
         notificationFrames.clear();
         notificationFrameIndex = 0;
         return;
@@ -229,6 +244,9 @@ void ContentModeTime::UpdateNotificationOverlay()
         if (notificationFrames.empty())
             return;
 
+        // No fading while the notification is on screen; restore it when the
+        // clock comes back.
+        SetNotificationFade(false);
         notificationFrameShownAt = now;
     }
     else if (now - notificationFrameShownAt >= notificationFrames[notificationFrameIndex].durationMs)
@@ -239,6 +257,7 @@ void ContentModeTime::UpdateNotificationOverlay()
         {
             notificationFrames.clear();
             notificationFrameIndex = 0;
+            SetNotificationFade(true);
             return;     // the clock text is already in currentDisplayText
         }
     }

@@ -103,8 +103,10 @@ Two threads run: the main thread (tray event loop) and the update thread
 ## Packaging (Linux)
 
 `packaging/flatpak/` builds a Flatpak under the app id
-`io.github.ddebruijne.PhalanxTray`. `packaging/flatpak/build.sh` builds and
-installs it; see `packaging/flatpak/README.md`.
+`io.github.ddebruijne.PhalanxTray`. `packaging/linux/install.sh` is the
+per-platform installer (build, install, and enable start on login; `--uninstall`
+removes both). `packaging/flatpak/build.sh` just builds and installs; see
+`packaging/flatpak/README.md`.
 
 - `data/io.github.ddebruijne.PhalanxTray.desktop` and `.metainfo.xml` are the
   desktop entry and AppStream metadata. `data/icon-256.png` is the square app

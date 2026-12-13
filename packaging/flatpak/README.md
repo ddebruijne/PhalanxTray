@@ -18,6 +18,9 @@ packaging/flatpak/build.sh
 flatpak run io.github.ddebruijne.PhalanxTray
 ```
 
+For a normal install, prefer the platform installer `packaging/linux/install.sh`,
+which also sets up start on login and can uninstall.
+
 The build area defaults to `~/.cache/phalanxtray-flatpak` (override with
 `FLATPAK_BUILD_DIR`). The first build downloads the `org.gnome.Sdk//50` runtime,
 which is large.

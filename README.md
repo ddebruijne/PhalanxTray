@@ -29,14 +29,16 @@ The build needs CMake, a C++17 compiler (clang++ or g++), and optionally Ninja.
 On Linux the tray icon needs GTK3 and libappindicator3.
 
 ## Installing on Linux (Flatpak)
-A Flatpak manifest lives in `packaging/flatpak/`:
 
 ```
-packaging/flatpak/build.sh
-flatpak run io.github.ddebruijne.PhalanxTray
+packaging/linux/install.sh              # build, install, enable start on login
+packaging/linux/install.sh --no-autostart
+packaging/linux/install.sh --uninstall
 ```
 
-See `packaging/flatpak/README.md` for prerequisites and permissions.
+Requires flatpak and flatpak-builder. The manifest and permissions are in
+`packaging/flatpak/`; `packaging/flatpak/build.sh` builds and installs without
+touching the login entry.
 
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time

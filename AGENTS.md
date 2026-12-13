@@ -1,0 +1,93 @@
+# AGENTS.md
+
+PhalanxTray is a cross-platform (Windows, macOS, Linux) tray application that
+drives Phalanx VFD/Nixie clock hardware over a serial port. It receives display
+data over UDP from local "content mode" apps and forwards it to the device.
+
+The firmware it talks to lives in a separate repo (`../phalanx`, ESP8266).
+Changes here do not require firmware changes unless the serial/UDP protocol
+changes.
+
+## Build and run
+
+Dependencies are git submodules, so initialize them first (the build script does
+this automatically):
+
+```sh
+git submodule update --init --recursive
+tools/build.sh                 # configure + build -> build/bin/PhalanxTray
+tools/run.sh                   # build if needed, then run
+```
+
+Options, all via environment variables:
+
+```sh
+BUILD_TYPE=Release tools/build.sh
+BUILD_DIR=build-asan tools/build.sh
+CLEAN=1 tools/build.sh         # wipe the build dir first
+```
+
+Manual equivalent:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j
+```
+
+Build out-of-source into `build/`. Never configure CMake in the repo root or in
+a submodule: that overwrites tracked files (an in-source configure in
+`lib/serial` clobbers its tracked `Makefile`).
+
+The build needs CMake, a C++17 compiler (clang++ or g++), and optionally Ninja.
+On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
+
+## Layout
+
+- `source/main.cpp`: entry point, tray menu construction, serial connect /
+  disconnect, the UDP receive loop, and the update thread.
+- `source/ContentMode/`: content modes. `ContentModeBase` is the interface;
+  `ContentModeTime` is the built-in clock, `ContentModeFFXIV` forwards text from
+  a sender plugin.
+- `include/`: public headers, including `defines.h` (enums, protocol maps,
+  helpers) and `savedata.h` (persisted settings).
+- `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
+  `darwin.mm`).
+- `lib/`: submodules: `fmt`, `loguru`, `asio` (asio.cmake wrapper), `serial`,
+  `tray`. `serial` and `tray` are danskidb forks, not upstream.
+- `data/`: icons used by the tray and the macOS bundle.
+- `modules/`: `MacOSXBundleInfo.plist.in`, used for the macOS app bundle.
+
+## Runtime model
+
+- The tray menu is rebuilt whenever state changes (`buildComPortMenu`,
+  `buildModelMenu`, `buildSettingsMenu`, `buildContentModeMenu`), then
+  `trayMaker.Update()` redraws it.
+- Serial is opened at 115200 baud. On connect the app sends `[MODE]serial`, on
+  disconnect `[MODE]normal`, matching the firmware's serial commands.
+- UDP listens on port 11001. Packets are `COMMAND|ContentModeId|param|param`:
+  `HELLO`, `KEEPALIVE`, `SENDDATA`, `GOODBYE`. A content mode must send
+  `KEEPALIVE` every 10 seconds or it is torn down.
+- `onTick()` runs on a worker thread at the current content mode's
+  `updateFrequency` and writes changed display text to the serial port.
+
+## Gotchas
+
+- fmt 9 and newer moved `fmt::format` from `fmt/core.h` to `fmt/format.h`.
+  Include `fmt/format.h` when you need `fmt::format`.
+- `LOG_F` treats its argument as a format string. Pass literal format strings
+  (`LOG_F(ERROR, "%s", e.what())`), never a raw variable, or clang's
+  `-Wformat-security` fires.
+- The Linux save/log path is derived from `$XDG_CONFIG_HOME` or `$HOME/.config`
+  and the directory is created on demand. `std::fstream` does not expand `~`.
+- Submodule bumps: `serial` and `tray` track danskidb forks; check their remotes
+  rather than bumping to wjwwood/serial or upstream Tray.
+- `asio.cmake` fetches `chriskohlhoff/asio`; the version is set by `ASIO_TAG` in
+  `lib/asio/CMakeLists.txt` (overridable in the CMake cache).
+
+## Pinned dependency versions
+
+- fmt 12.2.1
+- loguru v2.2.0
+- asio.cmake v1.4.0
+- serial (danskidb fork) 1.2.1-43-g5d4ed0d
+- tray (danskidb fork) 71204d1

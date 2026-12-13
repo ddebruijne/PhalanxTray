@@ -10,6 +10,23 @@ See it in action here:
 
 [![](https://res.cloudinary.com/marcomontalbano/image/upload/v1647561020/video_to_markdown/images/video--a7d67cbef50c048a257de8aa0d997dca-c05b58ac6eb4c4700831b2b3070cd403.jpg)](https://i.imgur.com/aV1rzAj.mp4 "")
 
+## Building
+Dependencies are git submodules, so initialize them first:
+
+```
+git submodule update --init --recursive
+```
+
+Then build out-of-source (see `AGENTS.md` for details):
+
+```
+tools/build.sh          # configure + build -> build/bin/PhalanxTray
+tools/run.sh            # build if needed, then run
+```
+
+The build needs CMake, a C++17 compiler (clang++ or g++), and optionally Ninja.
+On Linux the tray icon needs GTK3 and libappindicator3.
+
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
 - FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin

@@ -1,6 +1,20 @@
-build
-bin
-_deps
-CMakeFiles
-cmake
-CPM_modules
+# Build output (out-of-source build/ and any build-* variants)
+/build/
+/build-*/
+/bin/
+
+# CMake in-source configure artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# CPM / FetchContent
+_deps/
+CPM_modules/
+cmake/
+cpm-package-lock.cmake
+
+# Editor / OS
+.DS_Store

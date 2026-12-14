@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -48,6 +49,16 @@ std::atomic<bool> ticking = false;
 std::mutex g_stateMutex;
 std::atomic<bool> g_trayDirty = false;
 std::atomic<EContentModeId> g_pendingSwitch = EContentModeId::Unknown;
+
+// Set from a termination signal (system shutdown, Ctrl+C). The main loop notices
+// it and runs the normal disconnect, so the firmware is told to leave serial
+// mode instead of being left waiting for text that will never come.
+volatile std::sig_atomic_t g_shutdownRequested = 0;
+
+extern "C" void handleTerminationSignal(int)
+{
+	g_shutdownRequested = 1;
+}
 
 std::shared_ptr<ContentModeBase> currentContentMode = nullptr;
 std::unordered_map<EContentModeId, std::shared_ptr<ContentModeBase>> contentModes;
@@ -567,6 +578,11 @@ int main(int argc, char *argv[])
 	loguru::init(argc, argv);
 	loguru::add_file(Platform::GetLogPath().u8string().c_str(), loguru::Truncate, loguru::Verbosity_MAX);
 
+	// On a system shutdown the process gets SIGTERM with no chance to run the
+	// tray Exit path. Catch it so the clock is told to leave serial mode.
+	std::signal(SIGTERM, handleTerminationSignal);
+	std::signal(SIGINT, handleTerminationSignal);
+
 	// Watch the session bus for desktop notifications (Linux only). The clock
 	// shows them if the user has them enabled.
 	if (NotificationWatcher::GetInstance().Start())
@@ -615,7 +631,7 @@ int main(int argc, char *argv[])
 
 		// Non-blocking loop so the update thread can request a menu refresh
 		// without touching GTK off the main thread.
-		while(trayMaker.Loop(false))
+		while(trayMaker.Loop(false) && !g_shutdownRequested)
 		{
 			if (g_trayDirty.exchange(false))
 			{

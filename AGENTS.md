@@ -63,9 +63,11 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   text before it is composed into scroll frames. A reverse-DNS app id from
   GNotification is shortened to its last component.
 - `source/DisplayText.cpp`: `PrepareDisplayText` (ASCII fold + whitespace
-  flatten) and `FitToDisplay` (truncate to the model's width, unless the model
-  scrolls). Shared by the content modes so every text source is treated the same
-  way. `ContentModeFFXIV` runs incoming `SENDDATA` through these.
+  flatten), `FitToDisplay` (truncate to the model's width, unless the model
+  scrolls), and `RightAlignNumeric` (pad numeric content with leading spaces up
+  to the model's width). Shared by the content modes so every text source is
+  treated the same way. `ContentModeFFXIV` runs incoming `SENDDATA` through
+  these, right-aligning HP and cast timers but leaving names alone.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,

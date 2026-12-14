@@ -1,5 +1,6 @@
 #include "DisplayText.h"
 #include "Transliterate.h"
+#include <cctype>
 
 namespace PhalanxTray
 {
@@ -49,5 +50,25 @@ namespace PhalanxTray
 			return text;
 
 		return text.substr(0, width);
+	}
+
+	std::string RightAlignNumeric(const std::string& text, EModel model)
+	{
+		// The display scrolls on the Ameise, so alignment has no meaning there.
+		if (ModelScrollsText(model) || text.empty())
+			return text;
+
+		// Only align numbers and timers; a name is left as-is.
+		for (char c : text)
+		{
+			if (!std::isdigit(static_cast<unsigned char>(c)) && c != '.' && c != ':')
+				return text;
+		}
+
+		const size_t width = static_cast<size_t>(TubeCount(model));
+		if (text.size() >= width)
+			return text;
+
+		return std::string(width - text.size(), ' ') + text;
 	}
 }

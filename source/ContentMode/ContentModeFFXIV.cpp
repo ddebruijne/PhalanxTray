@@ -34,7 +34,9 @@ void ContentModeFFXIV::OnDataReceived(const std::vector<std::string>& data)
 
     // The sender plugin forwards raw content (player HP, a target name, a cast
     // timer); fitting it to the display is this app's job, since it knows the
-    // attached model.
+    // attached model. Numeric content is right-aligned so the digits sit under
+    // the display's tubes; names are left as they are.
     SaveData* sav = SaveHandler::GetInstance().GetCurrentSaveData();
-    currentDisplayText = FitToDisplay(PrepareDisplayText(data[0]), sav->model);
+    const std::string prepared = FitToDisplay(PrepareDisplayText(data[0]), sav->model);
+    currentDisplayText = RightAlignNumeric(prepared, sav->model);
 }

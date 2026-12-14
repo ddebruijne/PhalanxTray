@@ -102,7 +102,7 @@ Sends new text to be displayed on the attached serial device
 ```
 SENDDATA|ContentModeId|TextToBeDisplayed
 ```
-The text is raw: the app folds it to the ASCII the display can render and fits it to the attached model's width. A content mode does not need to know the tube count.
+The text is raw: the app folds it to the ASCII the display can render and fits it to the attached model's width. A content mode does not need to know the tube count. Numeric content (HP, cast timers) is right-aligned to the display; names are left as they are.
 
 ### GOODBYE
 Sends new text to be displayed on the attached serial device 

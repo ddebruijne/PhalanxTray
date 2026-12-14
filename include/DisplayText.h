@@ -15,6 +15,11 @@ namespace PhalanxTray
 	// long text (Ameise) are left intact so the firmware can scroll it; the
 	// others are cut to their tube count.
 	std::string FitToDisplay(const std::string& text, EModel model);
+
+	// Right-align numeric text (e.g. HP or a cast timer) by padding the left with
+	// spaces up to the model's tube count, so digits line up with the display.
+	// Non-numeric text, and models that scroll, are returned unchanged.
+	std::string RightAlignNumeric(const std::string& text, EModel model);
 }
 
 #endif // DISPLAYTEXT_H

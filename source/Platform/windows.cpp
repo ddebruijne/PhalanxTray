@@ -1,6 +1,8 @@
 #include "platform.h"
 #include <filesystem>
 #include <string>
+#include <cstdint>
+#include <windows.h>
 #include <ShlObj_core.h>
 
 using namespace PhalanxTray;
@@ -68,4 +70,44 @@ void Platform::SetAutostart(bool enabled)
 	}
 
 	RegCloseKey(key);
+}
+
+int Platform::GetCpuUsagePercent()
+{
+	// Measured as a delta against the previous call. GetSystemTimes reports
+	// kernel time inclusive of idle, so busy time is (kernel - idle) + user.
+	static uint64_t prevIdle = 0;
+	static uint64_t prevTotal = 0;
+	static bool havePrev = false;
+
+	FILETIME idleTime, kernelTime, userTime;
+	if (!GetSystemTimes(&idleTime, &kernelTime, &userTime))
+		return -1;
+
+	const auto toU64 = [](const FILETIME& ft)
+	{
+		ULARGE_INTEGER value;
+		value.LowPart = ft.dwLowDateTime;
+		value.HighPart = ft.dwHighDateTime;
+		return static_cast<uint64_t>(value.QuadPart);
+	};
+
+	const uint64_t idle = toU64(idleTime);
+	const uint64_t total = toU64(kernelTime) + toU64(userTime);
+
+	if (!havePrev || total <= prevTotal)
+	{
+		prevIdle = idle;
+		prevTotal = total;
+		havePrev = true;
+		return 0;
+	}
+
+	const uint64_t dTotal = total - prevTotal;
+	const uint64_t dIdle = idle - prevIdle;
+	prevIdle = idle;
+	prevTotal = total;
+
+	const int usage = static_cast<int>(100 * (dTotal - dIdle) / dTotal);
+	return usage < 0 ? 0 : (usage > 100 ? 100 : usage);
 }

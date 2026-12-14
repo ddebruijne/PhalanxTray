@@ -18,6 +18,10 @@ namespace PhalanxTray
 		// Start automatically on login.
 		static bool IsAutostartEnabled();
 		static void SetAutostart(bool enabled);
+
+		// Total CPU usage across all cores, 0..100, measured since the previous
+		// call. Returns -1 when the platform cannot report it.
+		static int GetCpuUsagePercent();
 	};
 };
 

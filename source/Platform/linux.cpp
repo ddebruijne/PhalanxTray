@@ -1,5 +1,6 @@
 #include "platform.h"
 #include <cstdlib>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -132,4 +133,42 @@ void Platform::SetAutostart(bool enabled)
 	    << "Icon=" << AppId << "\n"
 	    << "Terminal=false\n"
 	    << "X-GNOME-Autostart-enabled=true\n";
+}
+
+int Platform::GetCpuUsagePercent()
+{
+	// Measured as a delta against the previous call, so the value reflects the
+	// load since then rather than the average since boot.
+	static uint64_t prevIdle = 0;
+	static uint64_t prevTotal = 0;
+	static bool havePrev = false;
+
+	std::ifstream stat("/proc/stat");
+	if (!stat)
+		return -1;
+
+	std::string label;
+	uint64_t user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0;
+	stat >> label >> user >> nice >> system >> idle >> iowait >> irq >> softirq >> steal;
+	if (label != "cpu")
+		return -1;
+
+	const uint64_t idleAll = idle + iowait;
+	const uint64_t total = user + nice + system + idle + iowait + irq + softirq + steal;
+
+	if (!havePrev || total <= prevTotal)
+	{
+		prevIdle = idleAll;
+		prevTotal = total;
+		havePrev = true;
+		return 0;
+	}
+
+	const uint64_t dTotal = total - prevTotal;
+	const uint64_t dIdle = idleAll - prevIdle;
+	prevIdle = idleAll;
+	prevTotal = total;
+
+	const int usage = static_cast<int>(100 * (dTotal - dIdle) / dTotal);
+	return usage < 0 ? 0 : (usage > 100 ? 100 : usage);
 }

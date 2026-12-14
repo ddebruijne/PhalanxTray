@@ -25,6 +25,7 @@
 #include "SerialLink.h"
 #include "ContentMode/ContentModeTime.h"
 #include "ContentMode/ContentModeFFXIV.h"
+#include "ContentMode/ContentModeCpu.h"
 
 using namespace Tray;
 using namespace PhalanxTray;
@@ -56,10 +57,10 @@ std::atomic<bool> g_serialWanted = false;
 int64_t g_nextReconnectAttempt = 0;	// main thread only
 
 // A replug powers the clock up, and its firmware blocks in setup() while it
-// connects to WiFi, so the [MODE]serial sent right after opening the port can
-// be dropped. The firmware answers [OK] once it is in serial mode, so the
-// update thread keeps asking until it does. These are touched only on the
-// update thread, except for the initial set in attemptConnect.
+// connects to WiFi, so the [MODE] command sent right after opening the port can
+// be dropped. The firmware answers [OK]<mode> once it is in that mode, so the
+// update thread keeps asking until it does. These are touched only on the update
+// thread, except for the initial set in attemptConnect.
 std::atomic<bool> g_serialModePending = false;
 std::string g_serialResponse;
 int64_t g_serialModeResendAt = 0;
@@ -94,6 +95,26 @@ std::unique_ptr<asio::ip::udp::socket> udpSocket;
 
 void buildContentModeMenu();
 
+// Ask the firmware for a device mode and wait for its ack. The command is sent
+// here, and the firmware answers [OK]<mode> specifically, so an [OK] produced by
+// another command (the [TRANS] the outgoing mode sends on deactivate) can never
+// be mistaken for this request's ack.
+void RequestFirmwareMode(const std::string& mode)
+{
+	WriteSerial(&serialConn, "[MODE]" + mode + "\n");
+
+	g_serialResponse.clear();
+	g_serialModeResends = 1;
+	g_serialModeResendAt = GetSystemTimeMillis() + SerialModeResendMs;
+	g_serialModePending = true;
+}
+
+std::string CurrentFirmwareMode()
+{
+	std::lock_guard<std::mutex> lock(g_stateMutex);
+	return currentContentMode ? currentContentMode->firmwareMode : std::string("serial");
+}
+
 void createContentMode(EContentModeId contentModeId)
 {
 	std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -111,6 +132,9 @@ void createContentMode(EContentModeId contentModeId)
 		case EContentModeId::FinalFantasyXIV:
 			newContentMode = std::make_shared<ContentModeFFXIV>(&serialConn);
 			break;
+		case EContentModeId::Cpu:
+			newContentMode = std::make_shared<ContentModeCpu>(&serialConn);
+			break;
 		default:
 			LOG_F(ERROR, "Could not create content mode %d", static_cast<int>(contentModeId));
 			return;		// never insert a null content mode
@@ -124,6 +148,9 @@ void createContentMode(EContentModeId contentModeId)
 
 	if (serialConn.isOpen())
 		currentContentMode->OnActivate();
+
+	if (serialConn.isOpen())
+		RequestFirmwareMode(newContentMode->firmwareMode);
 
 	g_trayDirty = true;
 }
@@ -150,6 +177,9 @@ void killContentMode(EContentModeId contentModeId)
 
 		if (currentContentMode != nullptr && serialConn.isOpen())
 			currentContentMode->OnActivate();
+
+		if (serialConn.isOpen())
+			RequestFirmwareMode(currentContentMode->firmwareMode);
 	}
 
 	contentModes.erase(it);
@@ -171,6 +201,9 @@ void switchContentMode(EContentModeId contentModeId)
 
 	if (serialConn.isOpen())
 		currentContentMode->OnActivate();
+
+	if (serialConn.isOpen())
+		RequestFirmwareMode(currentContentMode->firmwareMode);
 
 	g_trayDirty = true;
 }
@@ -408,14 +441,10 @@ bool attemptConnect()
 	}
 
 	SetStatus(std::string("Connected to ") + sav->serialport);
-	WriteSerial(&serialConn, "[MODE]serial\n");
 
-	// The clock may still be booting; the update thread keeps asking until the
-	// firmware answers [OK].
-	g_serialResponse.clear();
-	g_serialModeResends = 0;
-	g_serialModeResendAt = GetSystemTimeMillis() + SerialModeResendMs;
-	g_serialModePending = true;
+	// Ask for the active content mode's firmware mode. The clock may still be
+	// booting, so the update thread keeps asking until the firmware answers.
+	RequestFirmwareMode(CurrentFirmwareMode());
 
 	{
 		std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -459,12 +488,15 @@ bool attemptConnect()
 			{
 				g_serialResponse += ReadSerialAvailable(&serialConn);
 
-				if (g_serialResponse.find("[OK]") != std::string::npos)
+				// The firmware answers [OK]<mode>. A plain [OK], e.g. from the
+				// [TRANS] the outgoing mode sends, must not count as the ack.
+				const std::string expected = "[OK]" + CurrentFirmwareMode();
+				if (g_serialResponse.find(expected) != std::string::npos)
 				{
 					g_serialModePending = false;
 					g_serialResponse.clear();
 					lastKnownDisplayText.clear();
-					LOG_F(INFO, "Clock acknowledged serial mode");
+					LOG_F(INFO, "Clock acknowledged the firmware mode");
 				}
 				else
 				{
@@ -476,7 +508,7 @@ bool attemptConnect()
 						g_serialModePending = false;	// give up; keep operating
 					else if (now >= g_serialModeResendAt)
 					{
-						WriteSerial(&serialConn, "[MODE]serial\n");
+						WriteSerial(&serialConn, "[MODE]" + CurrentFirmwareMode() + "\n");
 						g_serialModeResends++;
 						g_serialModeResendAt = now + SerialModeResendMs;
 					}
@@ -776,6 +808,10 @@ int main(int argc, char *argv[])
 
 	currentContentMode = std::make_shared<ContentModeTime>(&serialConn);
 	contentModes.insert({EContentModeId::Time, currentContentMode});
+
+	// The CPU monitor is self-contained (no sender), so create it up front and
+	// make it selectable from the Content mode menu.
+	contentModes.insert({EContentModeId::Cpu, std::make_shared<ContentModeCpu>(&serialConn)});
 
 	buildComPortMenu();
 	buildModelMenu();

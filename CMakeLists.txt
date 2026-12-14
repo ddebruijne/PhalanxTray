@@ -17,6 +17,7 @@ endif()
 set(PHALANXTRAY_EXE_FILES
 	source/ContentMode/ContentModeBase.cpp
 	source/ContentMode/ContentModeFFXIV.cpp
+	source/ContentMode/ContentModeCpu.cpp
 	source/ContentMode/ContentModeTime.cpp
 	source/DisplayText.cpp
 	source/NotificationWatcher.cpp

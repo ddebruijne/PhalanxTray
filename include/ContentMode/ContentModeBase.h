@@ -16,12 +16,17 @@ namespace PhalanxTray
         const std::string contentModeName;
         const bool usesKeepalive;
 
+        // The firmware device mode this content mode needs, sent as
+        // [MODE]<firmwareMode>. Defaults to the plain text mode; a mode that
+        // wants something else (e.g. the bar) overrides it.
+        const std::string firmwareMode;
+
         int updateFrequency; // in ms
         int64_t lastKeepaliveTimestamp;
         std::string currentDisplayText;
 
     protected:
-        ContentModeBase(EContentModeId contentModeId, std::string contentModeName, bool usesKeepAlive, serial::Serial* serialConnPtr);
+        ContentModeBase(EContentModeId contentModeId, std::string contentModeName, bool usesKeepAlive, serial::Serial* serialConnPtr, std::string firmwareMode = "serial");
 
     public:
         // Modes are held in shared_ptr<ContentModeBase>, so the destructor must

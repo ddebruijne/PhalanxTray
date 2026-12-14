@@ -47,7 +47,10 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   disconnect, the UDP receive loop, and the update thread.
 - `source/ContentMode/`: content modes. `ContentModeBase` is the interface;
   `ContentModeTime` is the built-in clock, `ContentModeFFXIV` forwards text from
-  a sender plugin.
+  a sender plugin, `ContentModeCpu` shows the machine's CPU usage (sampled by
+  `Platform::GetCpuUsagePercent`) in the firmware's bar mode. A mode can declare
+  the firmware device mode it needs via `ContentModeBase::firmwareMode` (default
+  `serial`), which the app sends as `[MODE]<mode>`.
 - `source/NotificationWatcher.cpp`: Linux-only session-bus monitor that feeds
   desktop notifications to the clock. It watches two interfaces:
   `org.freedesktop.Notifications.Notify` (libnotify) and
@@ -76,7 +79,10 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
-  `darwin.mm`).
+  `darwin.mm`). Also `GetCpuUsagePercent`, the CPU sampler behind the CPU
+  content mode: `/proc/stat` on Linux, `GetSystemTimes` on Windows,
+  `host_statistics` on macOS. Each keeps the previous sample and returns the
+  delta, so it reports load since the last call.
 - `lib/`: submodules: `fmt`, `loguru`, `asio` (asio.cmake wrapper), `serial`,
   `tray`. `serial` and `tray` are danskidb forks, not upstream.
 - `data/`: icons used by the tray and the macOS bundle.
@@ -87,11 +93,14 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
 - The tray menu is rebuilt whenever state changes (`buildComPortMenu`,
   `buildModelMenu`, `buildSettingsMenu`, `buildContentModeMenu`), then
   `trayMaker.Update()` redraws it.
-- Serial is opened at 115200 baud. On connect the app sends `[MODE]serial`, on
-  disconnect `[MODE]normal`, matching the firmware's serial commands. A replug
-  powers the clock up and its `setup()` blocks while connecting to WiFi, so the
-  first `[MODE]serial` can be dropped; the update thread reads the port and
-  resends it every 750ms until the firmware answers `[OK]` (capped at ~45s).
+- Serial is opened at 115200 baud. On connect the app sends `[MODE]<mode>` for
+  the active content mode's `firmwareMode` (`serial` for the text modes, `bar`
+  for the percentage display), on disconnect `[MODE]normal`, matching the
+  firmware's serial commands. A replug powers the clock up and its `setup()`
+  blocks while connecting to WiFi, so the first `[MODE]` can be dropped; the
+  update thread reads the port and resends it every 750ms until the firmware
+  answers `[OK]` (capped at ~45s). Switching content modes resends the new mode
+  the same way.
   The main loop keeps the link alive (`serviceSerial`): a failed write or the
   periodic `ProbeSerial` marks the link lost, the stale handle is dropped, and
   the chosen port is reopened every couple of seconds, so an unplug/replug

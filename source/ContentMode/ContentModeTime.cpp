@@ -1,4 +1,5 @@
 #include "ContentMode/ContentModeTime.h"
+#include "DisplayText.h"
 #include "NotificationWatcher.h"
 #include "Transliterate.h"
 #include "fmt/format.h"
@@ -29,37 +30,6 @@ namespace
 	// Notifications that arrive while another content mode is active are
 	// dropped once they are this old, rather than shown late.
 	constexpr int64_t NotificationStaleMs = 5000;
-
-	// Flatten whitespace (notifications often carry newlines) and trim.
-	std::string Sanitize(std::string text)
-	{
-		std::string result;
-		result.reserve(text.size());
-
-		bool previousWasSpace = true;	// also trims leading spaces
-		for (char c : text)
-		{
-			if (c == '\n' || c == '\r' || c == '\t')
-				c = ' ';
-
-			if (c == ' ')
-			{
-				if (!previousWasSpace)
-					result += ' ';
-				previousWasSpace = true;
-			}
-			else
-			{
-				result += c;
-				previousWasSpace = false;
-			}
-		}
-
-		while (!result.empty() && result.back() == ' ')
-			result.pop_back();
-
-		return result;
-	}
 
 	// GNotification reports a reverse-DNS app id ("com.plexamp.Plexamp"); show
 	// just the last component. Plain display names ("Signal") are left alone.
@@ -105,7 +75,7 @@ namespace
 		}
 
 		// The display is ASCII only, so romanize/fold what it cannot show.
-		return Sanitize(ToDisplayAscii(text));
+		return PrepareDisplayText(text);
 	}
 }
 

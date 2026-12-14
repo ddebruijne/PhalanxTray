@@ -62,6 +62,10 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   anything else (kanji, other scripts) is dropped. It is applied to notification
   text before it is composed into scroll frames. A reverse-DNS app id from
   GNotification is shortened to its last component.
+- `source/DisplayText.cpp`: `PrepareDisplayText` (ASCII fold + whitespace
+  flatten) and `FitToDisplay` (truncate to the model's width, unless the model
+  scrolls). Shared by the content modes so every text source is treated the same
+  way. `ContentModeFFXIV` runs incoming `SENDDATA` through these.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
@@ -80,7 +84,9 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   disconnect `[MODE]normal`, matching the firmware's serial commands.
 - UDP listens on port 11001. Packets are `COMMAND|ContentModeId|param|param`:
   `HELLO`, `KEEPALIVE`, `SENDDATA`, `GOODBYE`. A content mode must send
-  `KEEPALIVE` every 10 seconds or it is torn down.
+  `KEEPALIVE` every 10 seconds or it is torn down. `HELLO` and `KEEPALIVE` get a
+  `CAPS|ContentModeId|Tubes|Text` reply so a sender can adapt its content to the
+  attached model.
 - `onTick()` runs on a worker thread at the current content mode's
   `updateFrequency` and writes changed display text to the serial port.
 - `ContentModeTime` overlays a pending desktop notification, scrolled across the

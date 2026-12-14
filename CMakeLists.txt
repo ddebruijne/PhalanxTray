@@ -18,6 +18,7 @@ set(PHALANXTRAY_EXE_FILES
 	source/ContentMode/ContentModeBase.cpp
 	source/ContentMode/ContentModeFFXIV.cpp
 	source/ContentMode/ContentModeTime.cpp
+	source/DisplayText.cpp
 	source/NotificationWatcher.cpp
 	source/Transliterate.cpp
 	source/savedata.cpp

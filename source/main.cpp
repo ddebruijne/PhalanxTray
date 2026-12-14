@@ -164,7 +164,33 @@ void deliverData(EContentModeId contentModeId, const std::vector<std::string>& d
 		it->second->OnDataReceived(data);
 }
 
-void handlePacket(const std::string& packet, int64_t now)
+// Tell a sender what the attached display can do, so it can decide what content
+// to send (e.g. a name vs. a number). Format: CAPS|ContentModeId|Tubes|Text,
+// where Text is 1 when the display can show letters. Sent in reply to HELLO and
+// KEEPALIVE, so a sender that starts before the port is open still gets the
+// current values once it opens.
+void sendCapabilities(EContentModeId contentModeId, const asio::ip::udp::endpoint& sender)
+{
+	if (udpSocket == nullptr)
+		return;
+
+	const EModel model = SaveHandler::GetInstance().GetCurrentSaveData()->model;
+	const bool supportsText = true;	// all current models render ASCII text
+	const std::string reply = "CAPS|" + std::to_string(static_cast<int>(contentModeId))
+		+ "|" + std::to_string(TubeCount(model))
+		+ "|" + (supportsText ? "1" : "0");
+
+	try
+	{
+		udpSocket->send_to(asio::buffer(reply), sender);
+	}
+	catch (const std::exception& e)
+	{
+		LOG_F(WARNING, "Failed to send capabilities: %s", e.what());
+	}
+}
+
+void handlePacket(const std::string& packet, const asio::ip::udp::endpoint& sender, int64_t now)
 {
 	std::vector<std::string> commandArray = SplitString(packet);
 	if (commandArray.empty())
@@ -198,9 +224,11 @@ void handlePacket(const std::string& packet, int64_t now)
 	{
 		case ECommand::Hello:
 			createContentMode(contentModeId);
+			sendCapabilities(contentModeId, sender);
 			break;
 		case ECommand::Keepalive:
 			updateKeepalive(contentModeId, now);
+			sendCapabilities(contentModeId, sender);
 			break;
 		case ECommand::SendData:
 			deliverData(contentModeId, commandArray);
@@ -228,7 +256,7 @@ void onTick()
 		{
 			asio::ip::udp::endpoint sender;
 			const std::size_t bytes_transferred = udpSocket->receive_from(asio::buffer(buffer), sender);
-			handlePacket(std::string(buffer.data(), bytes_transferred), systemTimeMillis);
+			handlePacket(std::string(buffer.data(), bytes_transferred), sender, systemTimeMillis);
 		}
 	}
 

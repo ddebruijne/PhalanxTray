@@ -51,7 +51,7 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
-- FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin
+- FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin. Text arrives raw and is folded to ASCII and fitted to the attached model, the same way notification text is.
 
 ## Desktop notifications
 
@@ -102,11 +102,18 @@ Sends new text to be displayed on the attached serial device
 ```
 SENDDATA|ContentModeId|TextToBeDisplayed
 ```
+The text is raw: the app folds it to the ASCII the display can render and fits it to the attached model's width. A content mode does not need to know the tube count.
 
 ### GOODBYE
 Sends new text to be displayed on the attached serial device 
 ```
 GOODBYE|ContentModeId
+```
+
+### CAPS (reply)
+Sent back to the sender in reply to `HELLO` and `KEEPALIVE`, so a content mode can adapt its content to the attached display. `Text` is `1` when the display can render letters.
+```
+CAPS|ContentModeId|Tubes|Text
 ```
 
 ## Libraries used

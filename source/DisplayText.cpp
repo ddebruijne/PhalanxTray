@@ -1,0 +1,53 @@
+#include "DisplayText.h"
+#include "Transliterate.h"
+
+namespace PhalanxTray
+{
+	namespace
+	{
+		// Flatten whitespace (senders often include newlines) and trim.
+		std::string Sanitize(const std::string& text)
+		{
+			std::string result;
+			result.reserve(text.size());
+
+			bool previousWasSpace = true;	// also trims leading spaces
+			for (char c : text)
+			{
+				if (c == '\n' || c == '\r' || c == '\t')
+					c = ' ';
+
+				if (c == ' ')
+				{
+					if (!previousWasSpace)
+						result += ' ';
+					previousWasSpace = true;
+				}
+				else
+				{
+					result += c;
+					previousWasSpace = false;
+				}
+			}
+
+			while (!result.empty() && result.back() == ' ')
+				result.pop_back();
+
+			return result;
+		}
+	}
+
+	std::string PrepareDisplayText(const std::string& text)
+	{
+		return Sanitize(ToDisplayAscii(text));
+	}
+
+	std::string FitToDisplay(const std::string& text, EModel model)
+	{
+		const size_t width = static_cast<size_t>(TubeCount(model));
+		if (ModelScrollsText(model) || text.size() <= width)
+			return text;
+
+		return text.substr(0, width);
+	}
+}

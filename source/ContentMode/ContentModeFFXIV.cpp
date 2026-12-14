@@ -1,4 +1,6 @@
 #include "ContentMode/ContentModeFFXIV.h"
+#include "DisplayText.h"
+#include "savedata.h"
 #include "loguru.hpp"
 
 using namespace PhalanxTray;
@@ -27,6 +29,12 @@ void ContentModeFFXIV::OnTick()
 
 void ContentModeFFXIV::OnDataReceived(const std::vector<std::string>& data)
 {
-    if (!data.empty())
-        currentDisplayText = data[0];
+    if (data.empty())
+        return;
+
+    // The sender plugin forwards raw content (player HP, a target name, a cast
+    // timer); fitting it to the display is this app's job, since it knows the
+    // attached model.
+    SaveData* sav = SaveHandler::GetInstance().GetCurrentSaveData();
+    currentDisplayText = FitToDisplay(PrepareDisplayText(data[0]), sav->model);
 }

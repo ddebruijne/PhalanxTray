@@ -414,7 +414,23 @@ bool attemptConnect()
 		int64_t nextProbe = GetSystemTimeMillis() + SerialProbeMs;
 		while(ticking)
 		{
-			onTick();
+			// Nothing may escape this thread: an exception out of the thread
+			// function aborts the whole process. Treat any failure as a lost
+			// link so the main thread tears down and reconnects.
+			try
+			{
+				onTick();
+			}
+			catch (const std::exception& e)
+			{
+				LOG_F(ERROR, "Update tick failed: %s", e.what());
+				FlagSerialLost();
+			}
+			catch (...)
+			{
+				LOG_F(ERROR, "Update tick failed");
+				FlagSerialLost();
+			}
 
 			// A cheap liveness probe. Unlike isOpen() (which only says we once
 			// opened the port) this fails once the device is unplugged, so a
@@ -736,13 +752,21 @@ int main(int argc, char *argv[])
 		while(trayMaker.Loop(false) && !g_shutdownRequested)
 		{
 			// Keep the serial link alive: reconnect after an unplug, and reflect
-			// the current state in the tray.
-			serviceSerial();
-
-			if (g_trayDirty.exchange(false))
+			// the current state in the tray. Guard the pass so a failure here
+			// cannot take the tray down either.
+			try
 			{
-				buildContentModeMenu();
-				trayMaker.Update();
+				serviceSerial();
+
+				if (g_trayDirty.exchange(false))
+				{
+					buildContentModeMenu();
+					trayMaker.Update();
+				}
+			}
+			catch (const std::exception& e)
+			{
+				LOG_F(ERROR, "Main loop error: %s", e.what());
 			}
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));

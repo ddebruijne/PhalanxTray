@@ -22,6 +22,10 @@ namespace PhalanxTray
 
 	// True if a write or probe has failed since the last call. Clears the flag.
 	bool ConsumeSerialLost();
+
+	// Flag the link as lost without a write, e.g. when an unexpected failure on
+	// the update thread should trigger a reconnect.
+	void FlagSerialLost();
 }
 
 #endif // SERIALLINK_H

@@ -54,3 +54,8 @@ bool PhalanxTray::ConsumeSerialLost()
 {
 	return g_serialLost.exchange(false);
 }
+
+void PhalanxTray::FlagSerialLost()
+{
+	g_serialLost = true;
+}

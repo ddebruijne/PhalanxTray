@@ -54,8 +54,7 @@ namespace PhalanxTray
 
 	std::string RightAlignNumeric(const std::string& text, EModel model)
 	{
-		// The display scrolls on the Ameise, so alignment has no meaning there.
-		if (ModelScrollsText(model) || text.empty())
+		if (text.empty())
 			return text;
 
 		// Only align numbers and timers; a name is left as-is.
@@ -65,6 +64,9 @@ namespace PhalanxTray
 				return text;
 		}
 
+		// Text longer than the display scrolls (on the models that support it),
+		// so there is nothing to align. Short text sits still, and is padded on
+		// the left so the digits line up under the tubes.
 		const size_t width = static_cast<size_t>(TubeCount(model));
 		if (text.size() >= width)
 			return text;

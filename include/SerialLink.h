@@ -20,6 +20,10 @@ namespace PhalanxTray
 	// the port is closed.
 	bool ProbeSerial(serial::Serial* port);
 
+	// Read whatever the device has sent, without throwing. Returns "" when
+	// nothing is waiting, the port is closed, or the read fails.
+	std::string ReadSerialAvailable(serial::Serial* port);
+
 	// True if a write or probe has failed since the last call. Clears the flag.
 	bool ConsumeSerialLost();
 

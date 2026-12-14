@@ -55,6 +55,30 @@ bool PhalanxTray::ConsumeSerialLost()
 	return g_serialLost.exchange(false);
 }
 
+std::string PhalanxTray::ReadSerialAvailable(serial::Serial* port)
+{
+	if (port == nullptr || !port->isOpen())
+		return {};
+
+	try
+	{
+		const size_t waiting = port->available();
+		if (waiting == 0)
+			return {};
+
+		std::string data(waiting, '\0');
+		const size_t got = port->read(reinterpret_cast<uint8_t*>(&data[0]), waiting);
+		data.resize(got);
+		return data;
+	}
+	catch (const std::exception& e)
+	{
+		LOG_F(ERROR, "Serial read failed: %s", e.what());
+		g_serialLost = true;
+		return {};
+	}
+}
+
 void PhalanxTray::FlagSerialLost()
 {
 	g_serialLost = true;

@@ -91,8 +91,8 @@ namespace PhalanxTray
 
 		switch (model)
 		{
-			case EModel::Phalanx:   return "{:02} {:02} ";
-			case EModel::Ameise:    return "  {:02} {:02}  ";
+			case EModel::Phalanx:   return "{:02} {:02}";
+			case EModel::Ameise:    return " {:02}  {:02}";
 			case EModel::Noctiluca: return "{:02}{:02}";
 		}
 		return "{:02} {:02} ";

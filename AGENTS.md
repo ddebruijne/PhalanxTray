@@ -70,7 +70,8 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   these, right-aligning HP and cast timers but leaving names alone.
 - `source/SerialLink.cpp`: `WriteSerial` (a write that never throws; a failure
   flags the link as lost), `ProbeSerial` (a cheap `available()` liveness check),
-  and `ConsumeSerialLost`. All serial writes go through here, so a device that
+  `ReadSerialAvailable` (a non-throwing read), and `ConsumeSerialLost` /
+  `FlagSerialLost`. All serial I/O goes through here, so a device that
   disappears mid-run cannot take the app down.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
@@ -87,12 +88,15 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `buildModelMenu`, `buildSettingsMenu`, `buildContentModeMenu`), then
   `trayMaker.Update()` redraws it.
 - Serial is opened at 115200 baud. On connect the app sends `[MODE]serial`, on
-  disconnect `[MODE]normal`, matching the firmware's serial commands. The main
-  loop keeps the link alive (`serviceSerial`): a failed write or the periodic
-  `ProbeSerial` marks the link lost, the stale handle is dropped, and the chosen
-  port is reopened every couple of seconds, so an unplug/replug recovers without
-  touching the menu. The tray status shows `Connected to <port>`,
-  `Waiting for <port>`, or `Disconnected`.
+  disconnect `[MODE]normal`, matching the firmware's serial commands. A replug
+  powers the clock up and its `setup()` blocks while connecting to WiFi, so the
+  first `[MODE]serial` can be dropped; the update thread reads the port and
+  resends it every 750ms until the firmware answers `[OK]` (capped at ~45s).
+  The main loop keeps the link alive (`serviceSerial`): a failed write or the
+  periodic `ProbeSerial` marks the link lost, the stale handle is dropped, and
+  the chosen port is reopened every couple of seconds, so an unplug/replug
+  recovers without touching the menu. The tray status shows `Connected to
+  <port>`, `Waiting for <port>`, or `Disconnected`.
 - UDP listens on port 11001. Packets are `COMMAND|ContentModeId|param|param`:
   `HELLO`, `KEEPALIVE`, `SENDDATA`, `GOODBYE`. A content mode must send
   `KEEPALIVE` every 10 seconds or it is torn down. `HELLO` and `KEEPALIVE` get a

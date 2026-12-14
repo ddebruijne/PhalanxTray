@@ -64,6 +64,10 @@ in restores the display without touching the menu. The tray status always
 reflects the current state (`Connected to <port>`, `Waiting for <port>`,
 `Disconnected`).
 
+A replug powers the clock up, and its firmware spends a few seconds booting
+before it can take commands, so the app resends `[MODE]serial` until the clock
+answers, rather than sending it once into a booting device.
+
 ## Desktop notifications
 
 On Linux the clock shows a desktop notification once, then returns to the time.

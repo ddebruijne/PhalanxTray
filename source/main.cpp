@@ -55,6 +55,18 @@ std::atomic<bool> ticking = false;
 std::atomic<bool> g_serialWanted = false;
 int64_t g_nextReconnectAttempt = 0;	// main thread only
 
+// A replug powers the clock up, and its firmware blocks in setup() while it
+// connects to WiFi, so the [MODE]serial sent right after opening the port can
+// be dropped. The firmware answers [OK] once it is in serial mode, so the
+// update thread keeps asking until it does. These are touched only on the
+// update thread, except for the initial set in attemptConnect.
+std::atomic<bool> g_serialModePending = false;
+std::string g_serialResponse;
+int64_t g_serialModeResendAt = 0;
+int g_serialModeResends = 0;
+constexpr int64_t SerialModeResendMs = 750;
+constexpr int SerialModeMaxResends = 60;	// ~45s, then stop pestering the clock
+
 // The tray menu and the content-mode registry are shared between the update
 // thread and the GTK/tray thread, so guard the registry with a mutex. The tray
 // itself is only ever touched on the main thread: the update thread raises
@@ -398,6 +410,13 @@ bool attemptConnect()
 	SetStatus(std::string("Connected to ") + sav->serialport);
 	WriteSerial(&serialConn, "[MODE]serial\n");
 
+	// The clock may still be booting; the update thread keeps asking until the
+	// firmware answers [OK].
+	g_serialResponse.clear();
+	g_serialModeResends = 0;
+	g_serialModeResendAt = GetSystemTimeMillis() + SerialModeResendMs;
+	g_serialModePending = true;
+
 	{
 		std::lock_guard<std::mutex> lock(g_stateMutex);
 		if (currentContentMode != nullptr)
@@ -432,6 +451,38 @@ bool attemptConnect()
 				FlagSerialLost();
 			}
 
+			// The clock powers up on a replug and its firmware blocks while it
+			// connects to WiFi, so the [MODE]serial sent at connect can be
+			// dropped. Keep asking until the firmware answers [OK]; entering
+			// serial mode clears the display, so redraw once it is confirmed.
+			if (g_serialModePending)
+			{
+				g_serialResponse += ReadSerialAvailable(&serialConn);
+
+				if (g_serialResponse.find("[OK]") != std::string::npos)
+				{
+					g_serialModePending = false;
+					g_serialResponse.clear();
+					lastKnownDisplayText.clear();
+					LOG_F(INFO, "Clock acknowledged serial mode");
+				}
+				else
+				{
+					if (g_serialResponse.size() > 8192)
+						g_serialResponse.erase(0, g_serialResponse.size() - 8192);
+
+					const int64_t now = GetSystemTimeMillis();
+					if (g_serialModeResends >= SerialModeMaxResends)
+						g_serialModePending = false;	// give up; keep operating
+					else if (now >= g_serialModeResendAt)
+					{
+						WriteSerial(&serialConn, "[MODE]serial\n");
+						g_serialModeResends++;
+						g_serialModeResendAt = now + SerialModeResendMs;
+					}
+				}
+			}
+
 			// A cheap liveness probe. Unlike isOpen() (which only says we once
 			// opened the port) this fails once the device is unplugged, so a
 			// drop is noticed even when the clock has nothing new to draw. The
@@ -451,6 +502,7 @@ bool attemptConnect()
 void attemptDisconnect()
 {
 	stopUpdateThread();
+	g_serialModePending = false;
 
 	if (!serialConn.isOpen())
 		return;
@@ -477,6 +529,7 @@ void serviceSerial()
 	{
 		LOG_F(WARNING, "Serial link lost; dropping the port and reconnecting");
 		stopUpdateThread();
+		g_serialModePending = false;
 		{
 			std::lock_guard<std::mutex> lock(g_stateMutex);
 			if (currentContentMode != nullptr)

@@ -7,6 +7,7 @@ Features:
 - Content modes: user can switch between apps that can display data on the serial device
 - Shows desktop notifications on the clock (Linux), then returns to the time
 - Start on login (toggle in the Settings menu)
+- Survives an unplug: drops a dead port and reconnects when the clock comes back
 
 See it in action here:
 
@@ -52,6 +53,16 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
 - FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin. The sender picks a sub-mode per packet: `Time` for the clock, or `Wildcard|<text>` for content it manages. Text arrives raw and is folded to ASCII and fitted to the attached model, the same way notification text is.
+
+## Serial connection
+
+The app keeps the chosen port open across a drop. If the clock is unplugged (or
+resets) while the app is running, a failed write or a periodic liveness check
+marks the link as lost: the app closes the stale handle, shows `Waiting for
+<port>` in the tray, and retries every couple of seconds. Plugging the clock back
+in restores the display without touching the menu. The tray status always
+reflects the current state (`Connected to <port>`, `Waiting for <port>`,
+`Disconnected`).
 
 ## Desktop notifications
 

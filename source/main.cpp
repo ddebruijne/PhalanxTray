@@ -22,6 +22,7 @@
 #include "savedata.h"
 #include "platform.h"
 #include "NotificationWatcher.h"
+#include "SerialLink.h"
 #include "ContentMode/ContentModeTime.h"
 #include "ContentMode/ContentModeFFXIV.h"
 
@@ -39,8 +40,20 @@ serial::Serial serialConn;
 serial::Timeout timeout(std::numeric_limits<uint32_t>::max(), 1000, 0, 1000, 0);
 std::string lastKnownDisplayText = "";
 
+// How often to check that a live link is still there, and how long to wait
+// between reconnect attempts while the clock is unplugged.
+constexpr int64_t SerialProbeMs = 2000;
+constexpr int64_t ReconnectRetryMs = 2000;
+
 std::thread tickThread;
 std::atomic<bool> ticking = false;
+
+// The user has chosen a port and the app should be connected to it. The main
+// loop keeps that true: when the link drops (the clock was unplugged) it drops
+// the stale handle and reopens the same port, so plugging the clock back in
+// brings the display back without touching the menu.
+std::atomic<bool> g_serialWanted = false;
+int64_t g_nextReconnectAttempt = 0;	// main thread only
 
 // The tray menu and the content-mode registry are shared between the update
 // thread and the GTK/tray thread, so guard the registry with a mutex. The tray
@@ -304,8 +317,10 @@ void onTick()
 		mode->OnTick();
 		if(lastKnownDisplayText != mode->currentDisplayText)
 		{
-			serialConn.write(mode->currentDisplayText + "\n");
-			lastKnownDisplayText = mode->currentDisplayText;
+			// A write can fail if the clock was unplugged. WriteSerial flags the
+			// link as lost instead of throwing, and the main loop reconnects.
+			if (WriteSerial(&serialConn, mode->currentDisplayText + "\n"))
+				lastKnownDisplayText = mode->currentDisplayText;
 		}
 
 		updateFrequency = mode->updateFrequency;
@@ -314,37 +329,74 @@ void onTick()
 	std::this_thread::sleep_for(std::chrono::milliseconds(updateFrequency));
 }
 
-void attemptConnect()
+// The tray status is owned by the main thread. Only touch it here, and only
+// refresh the menu when the text actually changes, so the reconnect loop does
+// not repaint the tray every couple of seconds.
+void SetStatus(const std::string& text)
 {
-	if (serialConn.isOpen())
+	if (status.text == text)
 		return;
 
+	status.text = text;
+	g_trayDirty = true;
+}
+
+void stopUpdateThread()
+{
+	ticking = false;
+	if (tickThread.joinable())
+		tickThread.join();
+}
+
+// close() can throw (the device may be gone); a failure to close must not take
+// the app down.
+void SafeClose()
+{
+	if (!serialConn.isOpen())
+		return;
+
+	try
+	{
+		serialConn.close();
+	}
+	catch (const std::exception& e)
+	{
+		LOG_F(ERROR, "Closing the serial port failed: %s", e.what());
+	}
+}
+
+bool attemptConnect()
+{
 	SaveData* sav = SaveHandler::GetInstance().GetCurrentSaveData();
+	if (strlen(sav->serialport) == 0)
+		return false;
+
+	if (serialConn.isOpen())
+		return true;
+
+	stopUpdateThread();	// no worker should outlive the handle it writes to
 
 	serialConn.setPort(std::string(sav->serialport));
 	serialConn.setBaudrate(115200);
 	serialConn.setTimeout(timeout);
+
 	try
 	{
 		serialConn.open();
 	}
-	catch (const serial::SerialException& e) 
+	catch (const std::exception& e)
 	{
-		LOG_F(ERROR, "%s", e.what());
-		status.text = "SerialException";
-	}
-	catch (const serial::IOException& e)
-	{
-		LOG_F(ERROR, "%s", e.what());
-		status.text = "IOException";
+		LOG_F(ERROR, "Opening %s failed: %s", sav->serialport, e.what());
 	}
 
 	if (!serialConn.isOpen())
-		return;
+	{
+		SetStatus(std::string("Waiting for ") + sav->serialport);
+		return false;
+	}
 
-	status.text = "Connected to ";
-	status.text += std::string(sav->serialport);
-	serialConn.write("[MODE]serial\n");
+	SetStatus(std::string("Connected to ") + sav->serialport);
+	WriteSerial(&serialConn, "[MODE]serial\n");
 
 	{
 		std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -352,23 +404,40 @@ void attemptConnect()
 			currentContentMode->OnActivate();
 	}
 
+	// Force the first tick after (re)connecting to write, even when the text
+	// matches what was on screen before the drop.
+	lastKnownDisplayText.clear();
+
 	ticking = true;
-	if (tickThread.joinable())
-		tickThread.join();
-	tickThread = std::thread([](){ 
+	tickThread = std::thread([](){
 		loguru::set_thread_name("Update Thread");
-		while(ticking) onTick(); 
+		int64_t nextProbe = GetSystemTimeMillis() + SerialProbeMs;
+		while(ticking)
+		{
+			onTick();
+
+			// A cheap liveness probe. Unlike isOpen() (which only says we once
+			// opened the port) this fails once the device is unplugged, so a
+			// drop is noticed even when the clock has nothing new to draw. The
+			// flag is picked up by serviceSerial() on the main thread.
+			const int64_t now = GetSystemTimeMillis();
+			if (now >= nextProbe)
+			{
+				ProbeSerial(&serialConn);
+				nextProbe = now + SerialProbeMs;
+			}
+		}
 	});
+
+	return true;
 }
 
 void attemptDisconnect()
 {
+	stopUpdateThread();
+
 	if (!serialConn.isOpen())
 		return;
-
-	ticking = false;
-	if (tickThread.joinable())
-		tickThread.join();
 
 	{
 		std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -376,9 +445,40 @@ void attemptDisconnect()
 			currentContentMode->OnDeactivate();
 	}
 
-	serialConn.write("[MODE]normal\n");
-	serialConn.close();
-	status.text = "Disconnected";	
+	// Best effort: the device may already be gone, so neither the write nor the
+	// close is allowed to throw.
+	WriteSerial(&serialConn, "[MODE]normal\n");
+	SafeClose();
+	SetStatus("Disconnected");
+}
+
+// Runs on the main thread, once per tray-loop pass. When a write or probe has
+// failed it drops the stale handle; when a port is wanted but not open it
+// retries, so an unplug/replug recovers on its own.
+void serviceSerial()
+{
+	if (ConsumeSerialLost() && serialConn.isOpen())
+	{
+		LOG_F(WARNING, "Serial link lost; dropping the port and reconnecting");
+		stopUpdateThread();
+		{
+			std::lock_guard<std::mutex> lock(g_stateMutex);
+			if (currentContentMode != nullptr)
+				currentContentMode->OnDeactivate();
+		}
+		SafeClose();
+		g_nextReconnectAttempt = 0;	// retry immediately
+	}
+
+	if (!g_serialWanted || serialConn.isOpen())
+		return;
+
+	const int64_t now = GetSystemTimeMillis();
+	if (now < g_nextReconnectAttempt)
+		return;
+
+	if (!attemptConnect())
+		g_nextReconnectAttempt = now + ReconnectRetryMs;
 }
 
 // On Linux the kernel exposes /dev/ttyS0..31 whether or not hardware is behind
@@ -438,6 +538,7 @@ void buildComPortMenu()
 			snprintf(sav->serialport, sizeof(sav->serialport), "%s", device.port.c_str());
 			SaveHandler::GetInstance().SaveCurrentData();
 
+			g_serialWanted = true;
 			attemptConnect();
 			buildComPortMenu();
 			trayMaker.Update();
@@ -624,7 +725,8 @@ int main(int argc, char *argv[])
 
 	if (trayMaker.Initialize(&tr))
 	{
-		if(strlen(sav->serialport) > 0)
+		g_serialWanted = strlen(sav->serialport) > 0;
+		if (g_serialWanted)
 			attemptConnect();
 
 		trayMaker.Update();
@@ -633,6 +735,10 @@ int main(int argc, char *argv[])
 		// without touching GTK off the main thread.
 		while(trayMaker.Loop(false) && !g_shutdownRequested)
 		{
+			// Keep the serial link alive: reconnect after an unplug, and reflect
+			// the current state in the tray.
+			serviceSerial();
+
 			if (g_trayDirty.exchange(false))
 			{
 				buildContentModeMenu();

@@ -68,6 +68,10 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   to the model's width). Shared by the content modes so every text source is
   treated the same way. `ContentModeFFXIV` runs incoming `SENDDATA` through
   these, right-aligning HP and cast timers but leaving names alone.
+- `source/SerialLink.cpp`: `WriteSerial` (a write that never throws; a failure
+  flags the link as lost), `ProbeSerial` (a cheap `available()` liveness check),
+  and `ConsumeSerialLost`. All serial writes go through here, so a device that
+  disappears mid-run cannot take the app down.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
@@ -83,7 +87,12 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `buildModelMenu`, `buildSettingsMenu`, `buildContentModeMenu`), then
   `trayMaker.Update()` redraws it.
 - Serial is opened at 115200 baud. On connect the app sends `[MODE]serial`, on
-  disconnect `[MODE]normal`, matching the firmware's serial commands.
+  disconnect `[MODE]normal`, matching the firmware's serial commands. The main
+  loop keeps the link alive (`serviceSerial`): a failed write or the periodic
+  `ProbeSerial` marks the link lost, the stale handle is dropped, and the chosen
+  port is reopened every couple of seconds, so an unplug/replug recovers without
+  touching the menu. The tray status shows `Connected to <port>`,
+  `Waiting for <port>`, or `Disconnected`.
 - UDP listens on port 11001. Packets are `COMMAND|ContentModeId|param|param`:
   `HELLO`, `KEEPALIVE`, `SENDDATA`, `GOODBYE`. A content mode must send
   `KEEPALIVE` every 10 seconds or it is torn down. `HELLO` and `KEEPALIVE` get a
@@ -116,8 +125,11 @@ Three threads run: the main thread (tray event loop), the update thread
   holding that mutex.
 - A menu switch is handed to the update thread through `g_pendingSwitch`
   (an `atomic` exchange, so a request is never lost).
-- `attemptConnect`/`attemptDisconnect` run on the main thread and join the
-  worker before closing the port.
+- `attemptConnect`/`attemptDisconnect`/`serviceSerial` run on the main thread and
+  join the worker (`stopUpdateThread`) before closing the port. The update
+  thread only ever calls `WriteSerial`/`ProbeSerial`, which never throw; a
+  failure is reported to the main thread through the lost flag rather than an
+  exception crossing the thread boundary.
 - The watcher thread fills a mutex-guarded single-slot inbox; the update thread
   drains it with `NotificationWatcher::TryConsume()`. Keep that handoff
   thread-safe and never touch the tray from the watcher.

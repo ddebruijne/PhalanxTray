@@ -1,6 +1,7 @@
 #include "ContentMode/ContentModeTime.h"
 #include "DisplayText.h"
 #include "NotificationWatcher.h"
+#include "SerialLink.h"
 #include "Transliterate.h"
 #include "fmt/format.h"
 #include "savedata.h"
@@ -113,10 +114,9 @@ void ContentModeTime::OnDeactivate()
 
 void ContentModeTime::SetNotificationFade(bool fade)
 {
-    if (serialConn == nullptr || !serialConn->isOpen())
-        return;
-
-    serialConn->write(fade ? "[TRANS]fade\n" : "[TRANS]none\n");
+    // WriteSerial tolerates a closed port or a dropped device, so a fade toggle
+    // during an unplug cannot throw.
+    WriteSerial(serialConn, fade ? "[TRANS]fade\n" : "[TRANS]none\n");
 }
 
 void ContentModeTime::OnTick()

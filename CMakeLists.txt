@@ -20,6 +20,7 @@ set(PHALANXTRAY_EXE_FILES
 	source/ContentMode/ContentModeTime.cpp
 	source/DisplayText.cpp
 	source/NotificationWatcher.cpp
+	source/SerialLink.cpp
 	source/Transliterate.cpp
 	source/savedata.cpp
 	source/main.cpp

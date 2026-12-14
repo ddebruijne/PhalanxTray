@@ -2,6 +2,8 @@
 #include <Cocoa/Cocoa.h>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
+#include <mach/vm_statistics.h>
+#include <sys/sysctl.h>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -104,4 +106,50 @@ int Platform::GetCpuUsagePercent()
 
 	const int usage = static_cast<int>(100 * (dTotal - dIdle) / dTotal);
 	return usage < 0 ? 0 : (usage > 100 ? 100 : usage);
+}
+
+int Platform::GetRamUsagePercent()
+{
+	uint64_t total = 0;
+	size_t size = sizeof(total);
+	if (sysctlbyname("hw.memsize", &total, &size, nullptr, 0) != 0 || total == 0)
+		return -1;
+
+	vm_size_t pageSize = 0;
+	if (host_page_size(mach_host_self(), &pageSize) != KERN_SUCCESS)
+		return -1;
+
+	vm_statistics64_data_t vm;
+	mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+	if (host_statistics64(mach_host_self(), HOST_VM_INFO64,
+	                      reinterpret_cast<host_info64_t>(&vm), &count) != KERN_SUCCESS)
+		return -1;
+
+	// Active + wired + compressed is what Activity Monitor calls "Memory Used".
+	const uint64_t usedPages = static_cast<uint64_t>(vm.active_count)
+		+ vm.wire_count + vm.compressor_page_count;
+	const uint64_t used = usedPages * pageSize;
+
+	int percent = static_cast<int>(100 * used / total);
+	if (percent < 0) percent = 0;
+	if (percent > 100) percent = 100;
+	return percent;
+}
+
+int Platform::GetGpuCount()
+{
+	// No easy per-process GPU utilisation on macOS; it would need powermetrics.
+	return 0;
+}
+
+int Platform::GetGpuUsagePercent(int index)
+{
+	(void)index;
+	return -1;
+}
+
+std::string Platform::GetGpuName(int index)
+{
+	(void)index;
+	return {};
 }

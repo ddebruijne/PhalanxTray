@@ -111,3 +111,32 @@ int Platform::GetCpuUsagePercent()
 	const int usage = static_cast<int>(100 * (dTotal - dIdle) / dTotal);
 	return usage < 0 ? 0 : (usage > 100 ? 100 : usage);
 }
+
+int Platform::GetRamUsagePercent()
+{
+	MEMORYSTATUSEX status;
+	status.dwLength = sizeof(status);
+	if (!GlobalMemoryStatusEx(&status))
+		return -1;
+
+	return static_cast<int>(status.dwMemoryLoad);
+}
+
+int Platform::GetGpuCount()
+{
+	// Windows has no portable GPU busy counter; it would need the PDH GPU
+	// Engine counters or a vendor API.
+	return 0;
+}
+
+int Platform::GetGpuUsagePercent(int index)
+{
+	(void)index;
+	return -1;
+}
+
+std::string Platform::GetGpuName(int index)
+{
+	(void)index;
+	return {};
+}

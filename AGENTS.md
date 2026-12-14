@@ -47,8 +47,9 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   disconnect, the UDP receive loop, and the update thread.
 - `source/ContentMode/`: content modes. `ContentModeBase` is the interface;
   `ContentModeTime` is the built-in clock, `ContentModeFFXIV` forwards text from
-  a sender plugin, `ContentModeCpu` shows the machine's CPU usage (sampled by
-  `Platform::GetCpuUsagePercent`) in the firmware's bar mode. A mode can declare
+  a sender plugin, `ContentModePercent` shows a sampled percentage in the
+  firmware's bar mode. The system monitors (CPU/RAM/GPU) are one
+  `ContentModePercent` each, differing only in the sampler. A mode can declare
   the firmware device mode it needs via `ContentModeBase::firmwareMode` (default
   `serial`), which the app sends as `[MODE]<mode>`.
 - `source/NotificationWatcher.cpp`: Linux-only session-bus monitor that feeds
@@ -79,10 +80,12 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
 - `include/`: public headers, including `defines.h` (enums, protocol maps,
   helpers) and `savedata.h` (persisted settings).
 - `source/Platform/`: per-OS save/log paths (`linux.cpp`, `windows.cpp`,
-  `darwin.mm`). Also `GetCpuUsagePercent`, the CPU sampler behind the CPU
-  content mode: `/proc/stat` on Linux, `GetSystemTimes` on Windows,
-  `host_statistics` on macOS. Each keeps the previous sample and returns the
-  delta, so it reports load since the last call.
+  `darwin.mm`). Also the system-monitor samplers: `GetCpuUsagePercent`
+  (`/proc/stat`, `GetSystemTimes`, `host_statistics`), `GetRamUsagePercent`
+  (`/proc/meminfo`, `GlobalMemoryStatusEx`, `host_statistics64`), and
+  `GetGpuCount`/`GetGpuUsagePercent` (Linux/amdgpu `gpu_busy_percent` sysfs; 0
+  elsewhere). CPU keeps the previous sample and returns the delta, so it reports
+  load since the last call.
 - `lib/`: submodules: `fmt`, `loguru`, `asio` (asio.cmake wrapper), `serial`,
   `tray`. `serial` and `tray` are danskidb forks, not upstream.
 - `data/`: icons used by the tray and the macOS bundle.
@@ -165,7 +168,8 @@ Three threads run: the main thread (tray event loop), the update thread
   and the feature stays off.
 - `SaveData` is versioned by `SaveDataVersion`. Bumping it needs a matching
   migration branch in `CreateAndLoadSave`, otherwise users lose their settings;
-  version 1 files are migrated so the serial port and model survive.
+  version 1 files are migrated so the serial port and model survive, and version
+  2 files are migrated so everything except `gpuIndex` survives.
 
 ## Packaging (Linux)
 

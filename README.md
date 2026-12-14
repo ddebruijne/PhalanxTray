@@ -5,7 +5,7 @@ Features:
 - Works on Windows, Mac and Linux with feature parity
 - Saves settings to binary data format. Model selection and basic settings
 - Content modes: user can switch between apps that can display data on the serial device
-- CPU monitor content mode (all cores, with a progress-bar display on the Ameise)
+- System monitor content modes (CPU, RAM, GPU) with a progress-bar display on the Ameise
 - Shows desktop notifications on the clock (Linux), then returns to the time
 - Start on login (toggle in the Settings menu)
 - Survives an unplug: drops a dead port and reconnects when the clock comes back
@@ -54,7 +54,7 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
 - FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin. The sender picks a sub-mode per packet: `Time` for the clock, or `Wildcard|<text>` for content it manages. Text arrives raw and is folded to ASCII and fitted to the attached model, the same way notification text is.
-- CPU: Shows the machine's total CPU usage across all cores, sampled once a second. The clock draws it: the 7-segment boards (Phalanx, Noctiluca) show the number right-aligned, and the Ameise turns the whole display into a progress bar that sweeps left to right as the load climbs, swallowing the number as it reaches it. The firmware tweens between values, so a change animates instead of snapping.
+- CPU / RAM / GPU: System monitors, sampled once a second and shown through the same bar display (a progress bar on the Ameise, a right-aligned number on the 7-segment boards). CPU is total usage across all cores, RAM is memory in use, GPU is the busy percentage of the selected card. GPU needs Linux with the amdgpu driver; when more than one card is present, pick it under **Settings → GPU**, which lists each card by name.
 
 ## Serial connection
 

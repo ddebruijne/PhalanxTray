@@ -22,6 +22,16 @@ namespace PhalanxTray
 		// Total CPU usage across all cores, 0..100, measured since the previous
 		// call. Returns -1 when the platform cannot report it.
 		static int GetCpuUsagePercent();
+
+		// Memory in use, 0..100. Returns -1 when unavailable.
+		static int GetRamUsagePercent();
+
+		// GPUs that expose a busy percentage (Linux/amdgpu), in card order. 0
+		// means the platform has no GPU reading to offer.
+		static int GetGpuCount();
+		static int GetGpuUsagePercent(int index);
+		// Human-readable name for a GPU, or "" when unknown.
+		static std::string GetGpuName(int index);
 	};
 };
 

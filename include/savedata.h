@@ -27,7 +27,7 @@ namespace PhalanxTray
 	};
 
 	// Bump when SaveData changes layout; older files are migrated when possible.
-	inline constexpr uint32_t SaveDataVersion = 2;
+	inline constexpr uint32_t SaveDataVersion = 3;
 
 	struct SaveData
 	{
@@ -36,6 +36,7 @@ namespace PhalanxTray
 		EModel model = EModel::Ameise;
 		SaveData_TimeSettings timeSettings;
 		SaveData_NotificationSettings notificationSettings;
+		int gpuIndex = 0;	// which GPU the GPU content mode reads
 	};
 
 	class SaveHandler

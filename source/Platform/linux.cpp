@@ -1,9 +1,13 @@
 #include "platform.h"
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 #include "loguru.hpp"
 
 using namespace PhalanxTray;
@@ -171,4 +175,169 @@ int Platform::GetCpuUsagePercent()
 
 	const int usage = static_cast<int>(100 * (dTotal - dIdle) / dTotal);
 	return usage < 0 ? 0 : (usage > 100 ? 100 : usage);
+}
+
+namespace
+{
+	// Each amdgpu card exposes gpu_busy_percent; collect the card directories in
+	// card order so "GPU 0" is card0.
+	std::vector<std::pair<int, std::string>> GpuCards()
+	{
+		std::vector<std::pair<int, std::string>> gpus;
+		std::error_code ec;
+
+		for (const auto& entry : std::filesystem::directory_iterator("/sys/class/drm", ec))
+		{
+			const std::string name = entry.path().filename().string();
+			if (name.rfind("card", 0) != 0 || name.find('-') != std::string::npos)
+				continue;
+
+			const int index = std::atoi(name.c_str() + 4);
+			const std::string dir = entry.path().string();
+			if (std::filesystem::exists(dir + "/device/gpu_busy_percent", ec))
+				gpus.push_back({ index, dir });
+		}
+
+		std::sort(gpus.begin(), gpus.end());
+		return gpus;
+	}
+
+	// Device name for a PCI id from the system's pci.ids database. The file
+	// lives in different places per distro; the Flatpak runtime ships one too.
+	std::string PciDeviceName(const std::string& vendorId, const std::string& deviceId)
+	{
+		static const char* const paths[] = {
+			"/usr/share/hwdata/pci.ids",
+			"/usr/share/misc/pci.ids",
+			"/usr/share/pci.ids",
+		};
+
+		for (const char* path : paths)
+		{
+			std::ifstream ids(path);
+			if (!ids)
+				continue;
+
+			bool inVendor = false;
+			std::string line;
+			while (std::getline(ids, line))
+			{
+				if (line.empty() || line[0] == '#')
+					continue;
+
+				if (line[0] != '\t')
+				{
+					// Vendor line: "1002  Advanced Micro Devices, Inc. ..."
+					inVendor = line.rfind(vendorId, 0) == 0;
+					continue;
+				}
+
+				// Device line: "\t747e  Navi 32 [Radeon RX 7700 XT / 7800 XT]".
+				// Subsystem lines have a second tab and are skipped.
+				if (inVendor && line.size() > 5 && line.compare(1, 4, deviceId) == 0)
+				{
+					size_t pos = 5;
+					while (pos < line.size() && line[pos] == ' ')
+						pos++;
+					return line.substr(pos);
+				}
+			}
+		}
+
+		return {};
+	}
+
+	// Prefer the marketing name in brackets, e.g. "Navi 32 [Radeon RX 7700 XT /
+	// 7800 XT]" -> "Radeon RX 7700 XT / 7800 XT".
+	std::string FriendlyGpuName(const std::string& full)
+	{
+		const size_t open = full.find('[');
+		const size_t close = full.rfind(']');
+		if (open != std::string::npos && close != std::string::npos && close > open + 1)
+			return full.substr(open + 1, close - open - 1);
+
+		return full;
+	}
+
+	std::string Lower(std::string value)
+	{
+		std::transform(value.begin(), value.end(), value.begin(),
+			[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		return value;
+	}
+}
+
+int Platform::GetRamUsagePercent()
+{
+	std::ifstream meminfo("/proc/meminfo");
+	if (!meminfo)
+		return -1;
+
+	long total = 0;
+	long available = -1;
+	std::string line;
+	while (std::getline(meminfo, line))
+	{
+		if (line.rfind("MemTotal:", 0) == 0)
+			total = std::atol(line.c_str() + 9);
+		else if (line.rfind("MemAvailable:", 0) == 0)
+		{
+			available = std::atol(line.c_str() + 13);
+			break;
+		}
+	}
+
+	if (total <= 0 || available < 0)
+		return -1;
+
+	int used = static_cast<int>(100 - (100 * available / total));
+	if (used < 0) used = 0;
+	if (used > 100) used = 100;
+	return used;
+}
+
+int Platform::GetGpuCount()
+{
+	return static_cast<int>(GpuCards().size());
+}
+
+int Platform::GetGpuUsagePercent(int index)
+{
+	const std::vector<std::pair<int, std::string>> gpus = GpuCards();
+	if (index < 0 || index >= static_cast<int>(gpus.size()))
+		return -1;
+
+	std::ifstream busy(gpus[index].second + "/device/gpu_busy_percent");
+	int value = -1;
+	if (!(busy >> value))
+		return -1;
+
+	if (value < 0) value = 0;
+	if (value > 100) value = 100;
+	return value;
+}
+
+std::string Platform::GetGpuName(int index)
+{
+	const std::vector<std::pair<int, std::string>> gpus = GpuCards();
+	if (index < 0 || index >= static_cast<int>(gpus.size()))
+		return {};
+
+	// The card's PCI id, from a uevent line "PCI_ID=1002:747E".
+	std::ifstream uevent(gpus[index].second + "/device/uevent");
+	std::string line;
+	while (std::getline(uevent, line))
+	{
+		if (line.rfind("PCI_ID=", 0) != 0)
+			continue;
+
+		const std::string id = Lower(line.substr(7));
+		const size_t colon = id.find(':');
+		if (colon == std::string::npos)
+			return {};
+
+		return FriendlyGpuName(PciDeviceName(id.substr(0, colon), id.substr(colon + 1)));
+	}
+
+	return {};
 }

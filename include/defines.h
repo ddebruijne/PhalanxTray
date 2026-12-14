@@ -31,6 +31,8 @@ namespace PhalanxTray
 		Time,
 		FinalFantasyXIV,
 		Cpu,
+		Ram,
+		Gpu,
 	};
 
 	inline const std::unordered_map<std::string, ECommand> commandMap =
@@ -47,7 +49,9 @@ namespace PhalanxTray
 		{ "Unknown", EContentModeId::Unknown },
 		{ "Time", EContentModeId::Time },
 		{ "FinalFantasyXIV", EContentModeId::FinalFantasyXIV },
-		{ "CPU", EContentModeId::Cpu }
+		{ "CPU", EContentModeId::Cpu },
+		{ "RAM", EContentModeId::Ram },
+		{ "GPU", EContentModeId::Gpu }
 	};
 
 	inline const std::array<std::string, 12> monthMap =

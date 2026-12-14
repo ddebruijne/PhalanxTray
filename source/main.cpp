@@ -25,7 +25,7 @@
 #include "SerialLink.h"
 #include "ContentMode/ContentModeTime.h"
 #include "ContentMode/ContentModeFFXIV.h"
-#include "ContentMode/ContentModeCpu.h"
+#include "ContentMode/ContentModePercent.h"
 
 using namespace Tray;
 using namespace PhalanxTray;
@@ -115,6 +115,28 @@ std::string CurrentFirmwareMode()
 	return currentContentMode ? currentContentMode->firmwareMode : std::string("serial");
 }
 
+// The system monitors (CPU/RAM/GPU) differ only in their sampler.
+std::shared_ptr<ContentModeBase> MakePercentMode(EContentModeId contentModeId, serial::Serial* serialConnPtr)
+{
+	switch (contentModeId)
+	{
+		case EContentModeId::Cpu:
+			return std::make_shared<ContentModePercent>(contentModeId, "CPU", serialConnPtr,
+				[]{ return Platform::GetCpuUsagePercent(); });
+
+		case EContentModeId::Ram:
+			return std::make_shared<ContentModePercent>(contentModeId, "RAM", serialConnPtr,
+				[]{ return Platform::GetRamUsagePercent(); });
+
+		case EContentModeId::Gpu:
+			return std::make_shared<ContentModePercent>(contentModeId, "GPU", serialConnPtr,
+				[]{ return Platform::GetGpuUsagePercent(SaveHandler::GetInstance().GetCurrentSaveData()->gpuIndex); });
+
+		default:
+			return nullptr;
+	}
+}
+
 void createContentMode(EContentModeId contentModeId)
 {
 	std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -133,7 +155,11 @@ void createContentMode(EContentModeId contentModeId)
 			newContentMode = std::make_shared<ContentModeFFXIV>(&serialConn);
 			break;
 		case EContentModeId::Cpu:
-			newContentMode = std::make_shared<ContentModeCpu>(&serialConn);
+		case EContentModeId::Ram:
+		case EContentModeId::Gpu:
+			newContentMode = MakePercentMode(contentModeId, &serialConn);
+			if (newContentMode == nullptr)
+				return;
 			break;
 		default:
 			LOG_F(ERROR, "Could not create content mode %d", static_cast<int>(contentModeId));
@@ -750,6 +776,32 @@ void buildSettingsMenu()
 			trayMaker.Update();
 		}},
 	}};
+
+	// GPU picker, only when there is more than one to choose from.
+	const int gpuCount = Platform::GetGpuCount();
+	if (gpuCount > 1)
+	{
+		TrayMenu* gpu = new TrayMenu { "GPU", true, false, false, nullptr };
+		for (int i = 0; i < gpuCount; i++)
+		{
+			std::string label = "GPU " + std::to_string(i);
+			const std::string name = Platform::GetGpuName(i);
+			if (!name.empty())
+				label += " (" + name + ")";
+
+			gpu->subMenu.push_back(new TrayMenu { label, true, sav->gpuIndex == i, true, [=](TrayMenu* tm){
+				for (TrayMenu* t : gpu->subMenu)
+					t->isChecked = false;
+
+				tm->isChecked = true;
+				sav->gpuIndex = i;
+				SaveHandler::GetInstance().SaveCurrentData();
+				trayMaker.Update();
+			} });
+		}
+
+		settingsMenu.subMenu.push_back(gpu);
+	}
 }
 
 void buildContentModeMenu()
@@ -809,9 +861,13 @@ int main(int argc, char *argv[])
 	currentContentMode = std::make_shared<ContentModeTime>(&serialConn);
 	contentModes.insert({EContentModeId::Time, currentContentMode});
 
-	// The CPU monitor is self-contained (no sender), so create it up front and
-	// make it selectable from the Content mode menu.
-	contentModes.insert({EContentModeId::Cpu, std::make_shared<ContentModeCpu>(&serialConn)});
+	// The system monitors are self-contained (no sender), so create them up
+	// front and make them selectable from the Content mode menu. GPU only when
+	// the platform offers a reading.
+	contentModes.insert({EContentModeId::Cpu, MakePercentMode(EContentModeId::Cpu, &serialConn)});
+	contentModes.insert({EContentModeId::Ram, MakePercentMode(EContentModeId::Ram, &serialConn)});
+	if (Platform::GetGpuCount() > 0)
+		contentModes.insert({EContentModeId::Gpu, MakePercentMode(EContentModeId::Gpu, &serialConn)});
 
 	buildComPortMenu();
 	buildModelMenu();

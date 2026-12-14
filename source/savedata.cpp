@@ -19,6 +19,16 @@ namespace
 		EModel model;
 		SaveData_TimeSettings timeSettings;
 	};
+
+	// Version 2 layout, before gpuIndex was added.
+	struct SaveDataV2
+	{
+		uint32_t version;
+		char serialport[100];
+		EModel model;
+		SaveData_TimeSettings timeSettings;
+		SaveData_NotificationSettings notificationSettings;
+	};
 }
 
 bool SaveHandler::CreateAndLoadSave()
@@ -61,6 +71,21 @@ bool SaveHandler::CreateAndLoadSave()
 		currentSaveData.timeSettings = old.timeSettings;
 
 		LOG_F(INFO, "Migrated a version 1 save file");
+		return SaveCurrentData();
+	}
+
+	if (version == 2 && buffer.size() >= sizeof(SaveDataV2))
+	{
+		SaveDataV2 old{};
+		std::memcpy(&old, buffer.data(), sizeof(SaveDataV2));
+
+		currentSaveData = SaveData{};
+		std::memcpy(currentSaveData.serialport, old.serialport, sizeof(old.serialport));
+		currentSaveData.model = old.model;
+		currentSaveData.timeSettings = old.timeSettings;
+		currentSaveData.notificationSettings = old.notificationSettings;
+
+		LOG_F(INFO, "Migrated a version 2 save file");
 		return SaveCurrentData();
 	}
 

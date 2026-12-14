@@ -24,6 +24,10 @@ namespace PhalanxTray
         ContentModeBase(EContentModeId contentModeId, std::string contentModeName, bool usesKeepAlive, serial::Serial* serialConnPtr);
 
     public:
+        // Modes are held in shared_ptr<ContentModeBase>, so the destructor must
+        // be virtual for the derived mode to be destroyed correctly.
+        virtual ~ContentModeBase() = default;
+
         virtual void OnActivate() = 0;
         virtual void OnDeactivate() = 0;
         virtual void OnTick() = 0;

@@ -7,6 +7,11 @@ namespace PhalanxTray
 {
     class ContentModeFFXIV : public ContentModeBase
     {
+    private:
+        // While the clock sub-mode is active the app draws the time itself, so
+        // it keeps ticking even when no new data arrives.
+        bool showingClock = false;
+
     public:
         ContentModeFFXIV(serial::Serial* serialConnPtr);
         void OnActivate() override;

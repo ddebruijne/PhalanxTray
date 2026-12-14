@@ -51,7 +51,7 @@ example if you already added your user to `uucp` (Arch) or `dialout` (Debian).
 
 ## Content Modes
 - Time: Self-contained, default content mode displaying the current time
-- FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin. Text arrives raw and is folded to ASCII and fitted to the attached model, the same way notification text is.
+- FinalFantasyXIV: Simple forwarder, [danskidb/Dalamud-Klonk](https://github.com/danskidb/Dalamud-Klonk) is the sender plugin. The sender picks a sub-mode per packet: `Time` for the clock, or `Wildcard|<text>` for content it manages. Text arrives raw and is folded to ASCII and fitted to the attached model, the same way notification text is.
 
 ## Desktop notifications
 
@@ -98,11 +98,20 @@ KEEPALIVE|ContentModeId
 ```
 
 ### SENDDATA
-Sends new text to be displayed on the attached serial device 
+Sends new content to the attached serial device. The first parameter is the sub-mode, the rest is content:
 ```
-SENDDATA|ContentModeId|TextToBeDisplayed
+SENDDATA|ContentModeId|SubMode|Content
 ```
-The text is raw: the app folds it to the ASCII the display can render and fits it to the attached model's width. A content mode does not need to know the tube count. Numeric content (HP, cast timers) is right-aligned to the display; names are left as they are.
+
+The FinalFantasyXIV content mode understands two sub-modes:
+
+- `Time` shows the clock, drawn by the app from its own time settings and per-model layout. No content follows.
+- `Wildcard|<text>` displays `<text>`, which the sender chooses (player HP, a target name, a cast timer). The text is raw: the app folds it to the ASCII the display can render and fits it to the attached model's width, so a content mode does not need to know the tube count. Numeric content is right-aligned; names are left as they are.
+
+```
+SENDDATA|FinalFantasyXIV|Time
+SENDDATA|FinalFantasyXIV|Wildcard|12345
+```
 
 ### GOODBYE
 Sends new text to be displayed on the attached serial device 

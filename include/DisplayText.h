@@ -2,6 +2,8 @@
 #define DISPLAYTEXT_H
 
 #include "defines.h"
+#include "savedata.h"
+#include <ctime>
 #include <string>
 
 namespace PhalanxTray
@@ -20,6 +22,16 @@ namespace PhalanxTray
 	// spaces up to the model's tube count, so digits line up with the display.
 	// Non-numeric text, and models that scroll, are returned unchanged.
 	std::string RightAlignNumeric(const std::string& text, EModel model);
+
+	// The fmt layout used to render the clock for a model. Shared so the clock
+	// looks the same whether ContentModeTime draws it or a content mode asks for
+	// it. With showSeconds the layout includes the seconds field.
+	std::string TimeFormat(EModel model, bool showSeconds);
+
+	// The clock text for the current model and time settings, using TimeFormat.
+	// A content mode can ask for the clock (e.g. when the plugin is out of
+	// combat) without duplicating the layout.
+	std::string FormatClock(const SaveData& saveData, const std::tm& now);
 }
 
 #endif // DISPLAYTEXT_H

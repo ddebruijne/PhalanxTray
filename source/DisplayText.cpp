@@ -1,6 +1,8 @@
 #include "DisplayText.h"
 #include "Transliterate.h"
+#include "fmt/format.h"
 #include <cctype>
+#include <ctime>
 
 namespace PhalanxTray
 {
@@ -72,5 +74,33 @@ namespace PhalanxTray
 			return text;
 
 		return std::string(width - text.size(), ' ') + text;
+	}
+
+	std::string TimeFormat(EModel model, bool showSeconds)
+	{
+		if (showSeconds)
+		{
+			switch (model)
+			{
+				case EModel::Phalanx:   return "{:02}{:02}{:02}";
+				case EModel::Ameise:    return "{:02} {:02} {:02}";
+				case EModel::Noctiluca: return "{:02}{:02}";
+			}
+			return "{:02}{:02}{:02}";
+		}
+
+		switch (model)
+		{
+			case EModel::Phalanx:   return "{:02} {:02} ";
+			case EModel::Ameise:    return "  {:02} {:02}  ";
+			case EModel::Noctiluca: return "{:02}{:02}";
+		}
+		return "{:02} {:02} ";
+	}
+
+	std::string FormatClock(const SaveData& saveData, const std::tm& now)
+	{
+		return fmt::format(TimeFormat(saveData.model, saveData.timeSettings.showSeconds),
+			now.tm_hour, now.tm_min, now.tm_sec);
 	}
 }

@@ -88,7 +88,9 @@ On Linux the runtime needs GTK3 and libappindicator3 for the tray icon.
   `HELLO`, `KEEPALIVE`, `SENDDATA`, `GOODBYE`. A content mode must send
   `KEEPALIVE` every 10 seconds or it is torn down. `HELLO` and `KEEPALIVE` get a
   `CAPS|ContentModeId|Tubes|Text` reply so a sender can adapt its content to the
-  attached model.
+  attached model. `SENDDATA`'s first parameter is a sub-mode: `ContentModeFFXIV`
+  accepts `Time` (draw the clock itself) or `Wildcard|<text>` (display text the
+  sender manages).
 - `onTick()` runs on a worker thread at the current content mode's
   `updateFrequency` and writes changed display text to the serial port.
 - `ContentModeTime` overlays a pending desktop notification, scrolled across the

@@ -151,16 +151,8 @@ void ContentModeTime::OnTick()
             currentOffset++;
         }
 
-        //read from map here as we may live switch.
-        auto currentOffsetMap = this->timeOffsetMap;
-        if (sav->timeSettings.showSeconds)
-            currentOffsetMap = this->timeOffsetMapSeconds;
-
-        if (currentOffset >= currentOffsetMap[sav->model].size())
-            currentOffset = 0;
-
         // display data
-        currentDisplayText = fmt::format(currentOffsetMap[sav->model][currentOffset], now->tm_hour, now->tm_min, now->tm_sec);
+        currentDisplayText = fmt::format(TimeFormat(sav->model, sav->timeSettings.showSeconds), now->tm_hour, now->tm_min, now->tm_sec);
     }
 
     // A notification, if one is waiting, takes over the display for one pass.
